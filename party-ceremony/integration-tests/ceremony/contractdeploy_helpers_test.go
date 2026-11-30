@@ -56,13 +56,20 @@ func (s *CeremonyTestSuite) runContractDeployFlow(
 	_, err = operations.ExecuteSequence(newBundle(), contractdeploy.ContractDeploySequence, deps[2], input)
 	require.ErrorContains(t, err, contractdeploy.ErrThresholdNotMet.Error(), "run 3: expected threshold-not-met for signing (1/3)")
 
-	t.Logf("%s run 4: p1 signs (2/3)", label)
-	_, err = operations.ExecuteSequence(newBundle(), contractdeploy.ContractDeploySequence, deps[0], input)
-	require.ErrorContains(t, err, contractdeploy.ErrThresholdNotMet.Error(), "run 4: expected threshold-not-met for signing (2/3)")
+	p2p, err := s.Actors[0].deps.Client.GetP2P(t.Context(), partyID, s.SynchronizerID)
+	require.NoError(t, err, "GetP2P for the signing threshold")
+	require.NotNil(t, p2p.PartySigningKeys, "party signing keys")
+	threshold := p2p.PartySigningKeys.Threshold
 
-	t.Logf("%s run 5: p2 signs (3/3) + executes + verifies", label)
-	sr, err := operations.ExecuteSequence(newBundle(), contractdeploy.ContractDeploySequence, deps[1], input)
-	require.NoError(t, err, "run 5: expected full success")
+	t.Logf("%s run 4: p1 signs (2/%d)", label, threshold)
+	sr, err := operations.ExecuteSequence(newBundle(), contractdeploy.ContractDeploySequence, deps[0], input)
+	if threshold > 2 {
+		require.ErrorContains(t, err, contractdeploy.ErrThresholdNotMet.Error(), "run 4: expected threshold-not-met for signing (2/%d)", threshold)
+
+		t.Logf("%s run 5: p2 signs (3/%d) + executes + verifies", label, threshold)
+		sr, err = operations.ExecuteSequence(newBundle(), contractdeploy.ContractDeploySequence, deps[1], input)
+	}
+	require.NoError(t, err, "expected full success once %d participants signed", threshold)
 
 	assert.NotEmpty(t, sr.Output.PackageIDs, "should have at least one package ID")
 	assert.NotEmpty(t, sr.Output.PreparedTransactionHash, "should have a prepared transaction hash")

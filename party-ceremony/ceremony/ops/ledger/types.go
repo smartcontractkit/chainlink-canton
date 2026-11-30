@@ -23,6 +23,16 @@ type FetchParticipantsOutput struct {
 	PartySigningThreshold uint32   `json:"party_signing_threshold,omitempty"`
 }
 
+// SignaturesRequired is the party's signing threshold, or every participant
+// when topology sets no usable threshold.
+func (o FetchParticipantsOutput) SignaturesRequired() int {
+	if o.PartySigningThreshold == 0 || int(o.PartySigningThreshold) > len(o.Participants) {
+		return len(o.Participants)
+	}
+
+	return int(o.PartySigningThreshold)
+}
+
 // ── GrantPartyRights ─────────────────────────────────────────────────────────
 
 // GrantPartyRightsInput is the input to [GrantPartyRightsOp].
