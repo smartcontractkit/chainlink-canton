@@ -139,6 +139,9 @@ const CurrentVersion = "current"
 //
 // CI will prevent any of the already committed release artifacts from being changed/altered. If a released package
 // is therefore updated without its version being bumped, CI is expected to fail.
+//
+// Versions moved to RetractedVersions stay frozen in `dars/released` but are no
+// longer listed here: they are not distributed anymore.
 var ReleasedVersions map[Package][]string = map[Package][]string{
 	CCIPAPIV2:                          []string{"2.0.0"},
 	CCIPBurnMintTokenPoolV2:            []string{"2.0.0", "2.1.0", "2.1.1", "2.1.2"},
@@ -164,9 +167,22 @@ var ReleasedVersions map[Package][]string = map[Package][]string{
 	CCIPTicketsV2:                      []string{"2.0.0"},
 	CCIPUtilsV2:                        []string{"2.0.0", "2.1.0"},
 	ChainlinkAPI:                       []string{"2.0.0"},
-	Link:                               []string{"2.0.0", "2.1.0"},
+	Link:                               []string{"2.1.0"},
 	MCMSAPI:                            []string{"1.0.0"},
 	MCMSCore:                           []string{"2.0.0"},
+}
+
+// RetractedVersions contains released package versions that are no longer
+// distributed: GetDar rejects them and cmd/releasezip excludes them from the
+// release zip. Their DAR files remain frozen in `dars/released` because daml.yaml
+// `upgrades:` references and dpm upgrade-check rely on them.
+var RetractedVersions map[Package][]string = map[Package][]string{
+	Link: []string{"2.0.0"},
+}
+
+// IsRetracted reports whether the given package version is retracted.
+func IsRetracted(packageName Package, version string) bool {
+	return slices.Contains(RetractedVersions[packageName], version)
 }
 
 const (
@@ -312,6 +328,10 @@ func getUtilityDar(packageName Package) ([]byte, error) {
 }
 
 func GetDar(packageName Package, version string) ([]byte, error) {
+	if IsRetracted(packageName, version) {
+		return nil, fmt.Errorf("version %s of package %s is retracted and no longer distributed", version, packageName)
+	}
+
 	availableVersions, ok := Versions[packageName]
 	if !ok {
 		return nil, fmt.Errorf("no available versions for package %s", packageName)
