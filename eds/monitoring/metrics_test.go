@@ -2,9 +2,13 @@ package monitoring
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/smartcontractkit/chainlink-common/pkg/beholder"
 	"github.com/smartcontractkit/chainlink-common/pkg/metrics"
 	"github.com/stretchr/testify/assert"
@@ -12,11 +16,13 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/smartcontractkit/chainlink-canton/eds/internal/api/middleware"
 )
 
-// collectDAMetrics records the given requests through the real labeler and returns what an OTEL
+// collectExportedMetrics records the given requests through the real labeler and returns what an OTEL
 // exporter would see. It swaps the global beholder client, so tests using it must not run in parallel.
-func collectDAMetrics(t *testing.T, record func(l *EDSMetricLabeler)) map[string]metricdata.Metrics {
+func collectExportedMetrics(t *testing.T, record func(l *EDSMetricLabeler)) map[string]metricdata.Metrics {
 	t.Helper()
 
 	reader := sdkmetric.NewManualReader()
@@ -58,7 +64,7 @@ func attrs(kv ...string) attribute.Set {
 }
 
 func TestRecordDARequestExportedMetrics(t *testing.T) {
-	got := collectDAMetrics(t, func(l *EDSMetricLabeler) {
+	got := collectExportedMetrics(t, func(l *EDSMetricLabeler) {
 		ctx := context.Background()
 		l.RecordDARequest(ctx, "burn_mint_factory", true, 120*time.Millisecond)
 		l.RecordDARequest(ctx, "burn_mint_factory", true, 300*time.Millisecond)
@@ -161,10 +167,58 @@ func exportedLabelKeys(m metricdata.Metrics) []string {
 //
 //nolint:paralleltest // swaps the global beholder client, so it cannot run in parallel
 func TestRecordDARequestIdleExportsNoSamples(t *testing.T) {
-	got := collectDAMetrics(t, func(*EDSMetricLabeler) {})
+	got := collectExportedMetrics(t, func(*EDSMetricLabeler) {})
 
 	for _, name := range []string{"eds_da_requests_total", "eds_da_up", "eds_da_request_duration_seconds"} {
 		_, ok := got[name]
 		assert.False(t, ok, "%s must not be exported without traffic", name)
 	}
+}
+
+// The `method` label is normalized by the request monitoring middleware, so arbitrary or very
+// long client-supplied method tokens must not create additional metric series.
+//
+//nolint:paralleltest // swaps the global beholder client, so it cannot run in parallel
+func TestHTTPRequestDurationSeriesBoundedByMethodAllowList(t *testing.T) {
+	// 1 MiB of 'A': the largest method token the default server configuration accepts.
+	methods := []string{
+		http.MethodGet,
+		http.MethodPost,
+		http.MethodDelete,
+		"get",
+		"PROPFIND",
+		strings.Repeat("A", 1024*1024),
+	}
+
+	got := collectExportedMetrics(t, func(l *EDSMetricLabeler) {
+		gin.SetMode(gin.TestMode)
+		router := gin.New()
+		router.Use(middleware.RequestMonitoringMiddleware(l))
+
+		for _, method := range methods {
+			req := httptest.NewRequestWithContext(t.Context(), method, "/no/such/route", nil)
+			router.ServeHTTP(httptest.NewRecorder(), req)
+		}
+	})
+
+	m, ok := got["eds_request_duration_seconds"]
+	require.True(t, ok, "eds_request_duration_seconds was not exported")
+	hist, ok := m.Data.(metricdata.Histogram[float64])
+	require.True(t, ok)
+
+	exportedMethods := map[string]struct{}{}
+	var recordedRequests uint64
+	for _, dp := range hist.DataPoints {
+		value, found := dp.Attributes.Value(attribute.Key("method"))
+		require.True(t, found, "method label missing from series")
+		exportedMethods[value.AsString()] = struct{}{}
+		recordedRequests += dp.Count
+	}
+
+	assert.Equal(t, map[string]struct{}{
+		http.MethodGet:  {},
+		http.MethodPost: {},
+		"OTHER":         {},
+	}, exportedMethods, "only served methods and the catch-all label may be exported")
+	assert.EqualValues(t, len(methods), recordedRequests, "every request must still be recorded")
 }
