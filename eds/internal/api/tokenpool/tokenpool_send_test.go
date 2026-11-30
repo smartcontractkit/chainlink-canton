@@ -75,7 +75,7 @@ func newHoldingContract(contractId string, owner types.PARTY, instrumentId splic
 
 // tokenPoolHoldingsFromContextData decodes the token-pool-holdings contract IDs out of a
 // response's serialized choice context.
-func tokenPoolHoldingsFromContextData(t *testing.T, contextData map[string]interface{}) []types.CONTRACT_ID {
+func tokenPoolHoldingsFromContextData(t *testing.T, contextData map[string]any) []types.CONTRACT_ID {
 	t.Helper()
 	contextDataBytes, err := json.Marshal(contextData)
 	require.NoError(t, err)
@@ -91,6 +91,7 @@ func tokenPoolHoldingsFromContextData(t *testing.T, contextData map[string]inter
 		require.NotNil(t, v.AVContractId)
 		cids[i] = *v.AVContractId
 	}
+
 	return cids
 }
 

@@ -890,6 +890,7 @@ func (s *Server) filterLockedHoldings(holdings []*apiv2.ActiveContract) []*apiv2
 		}
 		unlocked = append(unlocked, holding)
 	}
+
 	return unlocked
 }
 
