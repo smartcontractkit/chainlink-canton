@@ -2,6 +2,7 @@ package tokenpool
 
 import (
 	"encoding/hex"
+	"fmt"
 	"math/big"
 	"net/http"
 	"testing"
@@ -93,7 +94,7 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		},
 	}}
 
-	holdingContract := newHoldingContract("holdingContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, nil)
+	holdingContract := newHoldingContract("holdingContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
 
 	cfg := config.TokenPoolAPIConfig{
 		TokenPools: map[string]config.TokenPool{
@@ -232,8 +233,8 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
 
-		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, nil)
-		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, &splice_api_token_holding_v1.Lock{
+		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
 			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
 		})
 
@@ -265,11 +266,11 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		require.Equal(t, []types.CONTRACT_ID{"unlockedContractId"}, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
 	})
 
-	t.Run("Success - all holdings locked", func(t *testing.T) {
+	t.Run("Failure - all holdings locked", func(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
 
-		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, &splice_api_token_holding_v1.Lock{
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
 			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
 		})
 
@@ -281,19 +282,10 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 			EncodedMessage: validEncodedMessage,
 		})
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
-		// Disclosed contracts: token pool + rate limiter only - no locked holdings leak out.
-		require.ElementsMatch(t, []oapiCommon.DisclosedContract{
-			{
-				ContractId: "lockReleaseContractId",
-				TemplateId: "package1:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool",
-			},
-			{
-				ContractId: "inboundRateLimiterContractId",
-				TemplateId: "package2:CCIP.RateLimiterV2:RateLimiter",
-			},
-		}, resp.JSON200.DisclosedContracts)
-		require.Empty(t, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
+		// With every holding locked there is nothing spendable to fulfill the release with,
+		// so the request fails fast instead of handing the pool inputs the token would reject.
+		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		require.Equal(t, "internal server error", resp.JSON500.Error)
 	})
 
 	t.Run("Success - RawInstanceAddress", func(t *testing.T) {
@@ -326,6 +318,85 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 				TemplateId: "package2:CCIP.RateLimiterV2:RateLimiter",
 			},
 		}, resp.JSON200.DisclosedContracts)
+	})
+
+	t.Run("Success - bounded selection covers the transfer amount", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		// 150 holdings of 1 each; the message transfers 100 holding units (with the pool's 18
+		// decimals assumed for the remote amount and no extra data, the on-chain release
+		// consumes amount / 10^10 units), so only the 100 smallest holdings may be returned.
+		holdings := make([]*apiv2.ActiveContract, 0, 150)
+		for i := range 150 {
+			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))
+		}
+
+		message := protocol.Message{
+			SourceChainSelector: protocol.ChainSelector(123),
+			DestChainSelector:   protocol.ChainSelector(456),
+			Finality:            protocol.FinalityWaitForFinality,
+			TokenTransfer: &protocol.TokenTransfer{
+				Amount:                 new(big.Int).Mul(big.NewInt(100), new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil)),
+				DestTokenAddress:       encodedInstrumentId[:],
+				DestTokenAddressLength: 32,
+			},
+		}
+		messageBytes, err := message.Encode()
+		require.NoError(t, err)
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(inboundRL.InstanceAddress()).Return(inboundRateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return(holdings, true)
+
+		resp, err := client.PostTokenPoolExecuteWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolExecuteRequest{
+			EncodedMessage: hex.EncodeToString(messageBytes),
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		// Exactly the bounded subset: 100 holdings + token pool + rate limiter.
+		require.Len(t, resp.JSON200.DisclosedContracts, 102)
+		holdingCids := tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData)
+		require.Len(t, holdingCids, 100)
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0000"))
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0099"))
+		require.NotContains(t, holdingCids, types.CONTRACT_ID("holding-0100"))
+	})
+
+	t.Run("Failure - holdings cannot cover the transfer amount within the limit", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		// 150 holdings of 1 each cannot cover 150 holding units (message amount 150 * 10^10
+		// at the pool's 18 decimals) within the 100-holding limit.
+		holdings := make([]*apiv2.ActiveContract, 0, 150)
+		for i := range 150 {
+			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))
+		}
+
+		message := protocol.Message{
+			SourceChainSelector: protocol.ChainSelector(123),
+			DestChainSelector:   protocol.ChainSelector(456),
+			Finality:            protocol.FinalityWaitForFinality,
+			TokenTransfer: &protocol.TokenTransfer{
+				Amount:                 new(big.Int).Mul(big.NewInt(150), new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil)),
+				DestTokenAddress:       encodedInstrumentId[:],
+				DestTokenAddressLength: 32,
+			},
+		}
+		messageBytes, err := message.Encode()
+		require.NoError(t, err)
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(inboundRL.InstanceAddress()).Return(inboundRateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return(holdings, true)
+
+		resp, err := client.PostTokenPoolExecuteWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolExecuteRequest{
+			EncodedMessage: hex.EncodeToString(messageBytes),
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		require.Equal(t, "internal server error", resp.JSON500.Error)
 	})
 
 	t.Run("Failure cases", func(t *testing.T) {
