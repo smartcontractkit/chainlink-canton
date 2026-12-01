@@ -191,6 +191,16 @@ var OnboardingSequence = operations.NewSequence(
 
 			// ── Step 4: DNS signature collection ─────────────────────────────────
 			out.State.Phase = PhaseDNSSigning
+			expectedThreshold := in.Threshold
+			if expectedThreshold <= 0 {
+				expectedThreshold = len(ownerFingerprints)/2 + 1
+			}
+			expected := &topology.ExpectedDNS{
+				Namespace: decentralizedNS,
+				Owners:    ownerFingerprints,
+				Threshold: expectedThreshold,
+				Serial:    1,
+			}
 			var allSignedTxsB64 []string
 			for _, signerID := range proposal.RequiredSigners {
 				sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -198,7 +208,11 @@ var OnboardingSequence = operations.NewSequence(
 					ProposalHashSHA256: proposal.ProposalHashSHA256,
 					DNSTxB64:           proposal.DNSTxB64,
 					SynchronizerID:     in.SynchronizerID,
+					Expected:           expected,
 				})
+				if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+					return out, fmt.Errorf("sign-dns-proposal: %w", sigErr)
+				}
 				if sigErr != nil {
 					deps.Logger.Infow("Signature pending", "signer", signerID, "err", sigErr)
 					out.State.PendingSigners = append(out.State.PendingSigners, signerID)

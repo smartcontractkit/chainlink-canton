@@ -179,11 +179,14 @@ func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *
 	if m.state != nil && m.state.dnsSubmitted() {
 		m.state.onP2PAuthorizeMapping(mapping)
 	}
-	payload, _ := proto.Marshal(mapping)
-	raw := sha256.Sum256(append(payload, byte(serial)))
+	raw, _ := proto.Marshal(&protov30.TopologyTransaction{
+		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
+		Serial:    serial,
+		Mapping:   mapping,
+	})
 
 	return &protov30.SignedTopologyTransaction{
-		Transaction: raw[:],
+		Transaction: raw,
 		Proposal:    true,
 	}, nil
 }

@@ -240,6 +240,12 @@ var AddParticipantWithAcsSequence = operations.NewSequence(
 
 		// ── Step 5: Collect DNS signatures from existing participants ─────────
 		out.State.Phase = PhaseDNSSigning
+		expected := &topology.ExpectedDNS{
+			Namespace: decNS,
+			Owners:    append(slices.Clone(currentState.DNSOwners), newMember.NamespaceFingerprint),
+			Threshold: newThreshold,
+			Serial:    uint32(currentState.DNSSerial + 1),
+		}
 		var allSignedTxsB64 []string
 		for _, signerUID := range proposal.RequiredSigners {
 			sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -247,7 +253,11 @@ var AddParticipantWithAcsSequence = operations.NewSequence(
 				ProposalHashSHA256: proposal.ProposalHashSHA256,
 				DNSTxB64:           proposal.DNSTxB64,
 				SynchronizerID:     in.SynchronizerID,
+				Expected:           expected,
 			})
+			if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+				return out, fmt.Errorf("sign-add-dns-proposal: %w", sigErr)
+			}
 			if sigErr != nil {
 				deps.Logger.Infow("DNS add signature pending", "signer", signerUID, "err", sigErr)
 				out.State.PendingSigners = append(out.State.PendingSigners, signerUID)

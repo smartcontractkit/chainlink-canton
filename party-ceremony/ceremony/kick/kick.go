@@ -176,6 +176,12 @@ var KickSequence = operations.NewSequence(
 
 		// ── Step 3: Collect DNS signatures ────────────────────────────────────
 		out.State.Phase = PhaseDNSSigning
+		expected := &topology.ExpectedDNS{
+			Namespace: decNS,
+			Owners:    newOwners,
+			Threshold: newThreshold,
+			Serial:    uint32(currentState.DNSSerial + 1),
+		}
 		var allSignedTxsB64 []string
 		for _, signerUID := range proposal.RequiredSigners {
 			sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -183,7 +189,11 @@ var KickSequence = operations.NewSequence(
 				ProposalHashSHA256: proposal.ProposalHashSHA256,
 				DNSTxB64:           proposal.DNSTxB64,
 				SynchronizerID:     in.SynchronizerID,
+				Expected:           expected,
 			})
+			if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+				return out, fmt.Errorf("sign-kick-dns-proposal: %w", sigErr)
+			}
 			if sigErr != nil {
 				deps.Logger.Infow("DNS kick signature pending", "signer", signerUID, "err", sigErr)
 				out.State.PendingSigners = append(out.State.PendingSigners, signerUID)

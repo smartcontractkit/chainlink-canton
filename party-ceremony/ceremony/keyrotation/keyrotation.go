@@ -245,6 +245,22 @@ var KeyRotationSequence = operations.NewSequence(
 			out.State.Phase = PhaseDNSSigning
 
 			// Step 5: Collect DNS signatures from all members.
+			expectedOwners := slices.Clone(currentState.DNSOwners)
+			for i, owner := range expectedOwners {
+				if owner == in.TargetNamespaceFingerprint {
+					expectedOwners[i] = rotatedKeys.NewNamespaceFingerprint
+				}
+			}
+			expectedThreshold := newThreshold
+			if expectedThreshold <= 0 {
+				expectedThreshold = len(expectedOwners)/2 + 1
+			}
+			expected := &topology.ExpectedDNS{
+				Namespace: decNS,
+				Owners:    expectedOwners,
+				Threshold: expectedThreshold,
+				Serial:    uint32(currentState.DNSSerial + 1),
+			}
 			var allSignedTxsB64 []string
 			var dnsSigCount int
 			for _, signerUID := range proposal.RequiredSigners {
@@ -253,7 +269,11 @@ var KeyRotationSequence = operations.NewSequence(
 					ProposalHashSHA256: proposal.ProposalHashSHA256,
 					DNSTxB64:           proposal.DNSTxB64,
 					SynchronizerID:     in.SynchronizerID,
+					Expected:           expected,
 				})
+				if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+					return out, fmt.Errorf("sign-rotation-dns-proposal: %w", sigErr)
+				}
 				if sigErr != nil {
 					deps.Logger.Infow("DNS rotation signature pending", "signer", signerUID, "err", sigErr)
 					out.State.PendingSigners = append(out.State.PendingSigners, signerUID)

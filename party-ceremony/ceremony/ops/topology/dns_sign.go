@@ -45,6 +45,15 @@ var SignDNSProposalOp = operations.NewOperation(
 			)
 		}
 
+		if in.Expected == nil {
+			return SignDNSProposalOutput{}, operations.NewUnrecoverableError(
+				errors.New("sign-dns-proposal: expected definition is required"),
+			)
+		}
+		if err := in.Expected.Check(in.DNSTxB64, in.ProposalHashSHA256); err != nil {
+			return SignDNSProposalOutput{}, operations.NewUnrecoverableError(err)
+		}
+
 		txBytes, err := base64.StdEncoding.DecodeString(in.DNSTxB64)
 		if err != nil {
 			return SignDNSProposalOutput{}, operations.NewUnrecoverableError(
