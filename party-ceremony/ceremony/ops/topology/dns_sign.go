@@ -53,6 +53,19 @@ var SignDNSProposalOp = operations.NewOperation(
 		if err := in.Expected.Check(in.DNSTxB64, in.ProposalHashSHA256); err != nil {
 			return SignDNSProposalOutput{}, operations.NewUnrecoverableError(err)
 		}
+		if in.Expected.Serial > 1 {
+			active, err := deps.Client.GetDNS(ctx, in.Expected.Namespace, in.SynchronizerID)
+			if err != nil {
+				return SignDNSProposalOutput{}, fmt.Errorf("reading active DNS from own node: %w", err)
+			}
+			if err := in.Expected.CheckCurrent(active); err != nil {
+				if errors.Is(err, ErrDNSProposalMismatch) {
+					return SignDNSProposalOutput{}, operations.NewUnrecoverableError(err)
+				}
+
+				return SignDNSProposalOutput{}, err
+			}
+		}
 
 		txBytes, err := base64.StdEncoding.DecodeString(in.DNSTxB64)
 		if err != nil {

@@ -256,10 +256,12 @@ var KeyRotationSequence = operations.NewSequence(
 				expectedThreshold = len(expectedOwners)/2 + 1
 			}
 			expected := &topology.ExpectedDNS{
-				Namespace: decNS,
-				Owners:    expectedOwners,
-				Threshold: expectedThreshold,
-				Serial:    uint32(currentState.DNSSerial + 1),
+				Namespace:        decNS,
+				Owners:           expectedOwners,
+				Threshold:        expectedThreshold,
+				Serial:           uint32(currentState.DNSSerial + 1),
+				CurrentOwners:    currentState.DNSOwners,
+				CurrentThreshold: int(currentState.DNSThreshold),
 			}
 			var allSignedTxsB64 []string
 			var dnsSigCount int
@@ -320,13 +322,8 @@ var KeyRotationSequence = operations.NewSequence(
 					if qErr != nil {
 						return fmt.Errorf("polling DNS state: %w", qErr)
 					}
-					if slices.Contains(dnsState.Owners, in.TargetNamespaceFingerprint) {
-						return fmt.Errorf("old namespace fingerprint %q still present in DNS owners",
-							in.TargetNamespaceFingerprint)
-					}
-					if !slices.Contains(dnsState.Owners, rotatedKeys.NewNamespaceFingerprint) {
-						return fmt.Errorf("new namespace fingerprint %q not yet present in DNS owners",
-							rotatedKeys.NewNamespaceFingerprint)
+					if cErr := expected.CheckActive(dnsState); cErr != nil {
+						return fmt.Errorf("rotation DNS not yet visible: %w", cErr)
 					}
 					deps.Logger.Infow("Rotation DNS confirmed", "namespace", decNS)
 

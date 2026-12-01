@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/client"
+
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
 	"google.golang.org/protobuf/proto"
 )
@@ -23,6 +25,61 @@ type ExpectedDNS struct {
 	Owners    []string
 	Threshold int
 	Serial    uint32
+	// CurrentOwners and CurrentThreshold are the active definition an update
+	// (Serial > 1) replaces. The signer compares them with its own node, since
+	// the ceremony read them into the shared reports too.
+	CurrentOwners    []string
+	CurrentThreshold int
+}
+
+// errDNSSerialNotCurrent means the signer's node is not at the serial the
+// update replaces: either the update is already active and no longer needs
+// this signature, or the node has not caught up yet. The signer does not sign
+// and the ceremony treats it as pending.
+var errDNSSerialNotCurrent = errors.New("decentralized namespace is not at the serial this update replaces")
+
+// CheckCurrent compares the definition an update replaces with active, the
+// definition the signer's own node reports. It returns an error wrapping
+// [ErrDNSProposalMismatch] when they differ.
+func (e *ExpectedDNS) CheckCurrent(active *client.DNSState) error {
+	if activeSerial := uint32(active.Serial); activeSerial+1 != e.Serial {
+		return fmt.Errorf("%w: node is at serial %d, proposal is serial %d", errDNSSerialNotCurrent, activeSerial, e.Serial)
+	}
+	if int(active.Threshold) != e.CurrentThreshold {
+		return fmt.Errorf("%w: node has threshold %d, ceremony read %d",
+			ErrDNSProposalMismatch, active.Threshold, e.CurrentThreshold)
+	}
+	if !sameSet(active.Owners, e.CurrentOwners) {
+		return fmt.Errorf("%w: node has owners %v, ceremony read %v",
+			ErrDNSProposalMismatch, active.Owners, e.CurrentOwners)
+	}
+
+	return nil
+}
+
+// CheckActive returns an error wrapping [ErrDNSProposalMismatch] unless active
+// is exactly the expected definition. Ceremonies call it after submission.
+func (e *ExpectedDNS) CheckActive(active *client.DNSState) error {
+	if active.DecentralizedNamespace != e.Namespace {
+		return fmt.Errorf("%w: active namespace %s, want %s",
+			ErrDNSProposalMismatch, active.DecentralizedNamespace, e.Namespace)
+	}
+	if int(active.Threshold) != e.Threshold {
+		return fmt.Errorf("%w: active threshold %d, want %d", ErrDNSProposalMismatch, active.Threshold, e.Threshold)
+	}
+	if !sameSet(active.Owners, e.Owners) {
+		return fmt.Errorf("%w: active owners %v, want %v", ErrDNSProposalMismatch, active.Owners, e.Owners)
+	}
+
+	return nil
+}
+
+func sameSet(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+
+	return slices.Equal(a, b)
 }
 
 // Check returns an error wrapping [ErrDNSProposalMismatch] unless dnsTxB64
@@ -63,11 +120,8 @@ func (e *ExpectedDNS) Check(dnsTxB64, proposalHash string) error {
 	if int(dns.GetThreshold()) != e.Threshold {
 		return fmt.Errorf("%w: threshold %d, want %d", ErrDNSProposalMismatch, dns.GetThreshold(), e.Threshold)
 	}
-	got, want := slices.Clone(dns.GetOwners()), slices.Clone(e.Owners)
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		return fmt.Errorf("%w: owners %v, want %v", ErrDNSProposalMismatch, got, want)
+	if !sameSet(dns.GetOwners(), e.Owners) {
+		return fmt.Errorf("%w: owners %v, want %v", ErrDNSProposalMismatch, dns.GetOwners(), e.Owners)
 	}
 
 	return nil

@@ -177,10 +177,12 @@ var KickSequence = operations.NewSequence(
 		// ── Step 3: Collect DNS signatures ────────────────────────────────────
 		out.State.Phase = PhaseDNSSigning
 		expected := &topology.ExpectedDNS{
-			Namespace: decNS,
-			Owners:    newOwners,
-			Threshold: newThreshold,
-			Serial:    uint32(currentState.DNSSerial + 1),
+			Namespace:        decNS,
+			Owners:           newOwners,
+			Threshold:        newThreshold,
+			Serial:           uint32(currentState.DNSSerial + 1),
+			CurrentOwners:    currentState.DNSOwners,
+			CurrentThreshold: int(currentState.DNSThreshold),
 		}
 		var allSignedTxsB64 []string
 		for _, signerUID := range proposal.RequiredSigners {
@@ -229,7 +231,6 @@ var KickSequence = operations.NewSequence(
 			return out, fmt.Errorf("submit-kick-dns: %w", err)
 		}
 
-		expectedOwnerCount := len(newOwners)
 		err = retry.Do(
 			func() error {
 				deps.Logger.Infow("Polling kick DNS confirmation", "namespace", decNS)
@@ -237,11 +238,10 @@ var KickSequence = operations.NewSequence(
 				if qErr != nil {
 					return fmt.Errorf("polling DNS state: %w", qErr)
 				}
-				if len(dnsState.Owners) != expectedOwnerCount {
-					return fmt.Errorf("DNS update not yet visible: have %d owners, want %d",
-						len(dnsState.Owners), expectedOwnerCount)
+				if cErr := expected.CheckActive(dnsState); cErr != nil {
+					return fmt.Errorf("DNS update not yet visible: %w", cErr)
 				}
-				deps.Logger.Infow("Kick DNS confirmed", "namespace", decNS, "owners", expectedOwnerCount)
+				deps.Logger.Infow("Kick DNS confirmed", "namespace", decNS, "owners", len(newOwners))
 
 				return nil
 			},

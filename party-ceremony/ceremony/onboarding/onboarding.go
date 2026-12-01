@@ -254,13 +254,13 @@ var OnboardingSequence = operations.NewSequence(
 			ctx := b.GetContext()
 			err = retry.Do(
 				func() error {
-					deps.Logger.Infow("Checking DNS confirmation", "namespace", proposal.DecentralizedNS)
-					exists, err := deps.Client.DNSExists(ctx, proposal.DecentralizedNS, in.SynchronizerID)
+					deps.Logger.Infow("Checking DNS confirmation", "namespace", decentralizedNS)
+					dnsState, err := deps.Client.GetDNS(ctx, decentralizedNS, in.SynchronizerID)
 					if err != nil {
 						return fmt.Errorf("checking DNS confirmation: %w", err)
 					}
-					if !exists {
-						return fmt.Errorf("DNS not yet confirmed for namespace %s", proposal.DecentralizedNS)
+					if cErr := expected.CheckActive(dnsState); cErr != nil {
+						return fmt.Errorf("DNS not yet confirmed: %w", cErr)
 					}
 
 					deps.Logger.Infow("DNS submitted and confirmed", "namespace", proposal.DecentralizedNS)

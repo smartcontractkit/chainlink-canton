@@ -45,7 +45,23 @@ type mockState struct {
 	kmsRegistrations int
 	nsdProposed      bool // true after NSD is proposed
 	addCallCount     int  // incremented by each AddTransactions call
-	authorizePostDNS int  // incremented by Authorize calls after DNS is submitted
+	proposedDNS      *protov30.DecentralizedNamespaceDefinition
+	authorizePostDNS int // incremented by Authorize calls after DNS is submitted
+}
+
+// onDNSProposed records the definition a DNS proposal carries, so GetDNS can
+// report it as active once the proposal is submitted, as Canton would.
+func (s *mockState) onDNSProposed(dns *protov30.DecentralizedNamespaceDefinition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proposedDNS = dns
+}
+
+func (s *mockState) lastProposedDNS() *protov30.DecentralizedNamespaceDefinition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.proposedDNS
 }
 
 func (s *mockState) onKeyGenerated() {
@@ -164,6 +180,9 @@ func (m *mockCantonClient) GetNamespaceKeyName(_ context.Context, _ string, _ []
 }
 
 func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *protov30.TopologyMapping, _ string, _ bool, _ ...string) (*protov30.SignedTopologyTransaction, error) {
+	if dns := mapping.GetDecentralizedNamespaceDefinition(); dns != nil && m.state != nil {
+		m.state.onDNSProposed(dns)
+	}
 	// Track NSD proposals from the new participant.
 	if m.state != nil {
 		if _, ok := mapping.GetMapping().(*protov30.TopologyMapping_NamespaceDelegation); ok {
@@ -230,6 +249,14 @@ func (m *mockCantonClient) P2PExists(_ context.Context, _ string, _ string) (boo
 // 2-owner state; after SubmitAddDNSOp it returns a 3-owner state.
 func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string) (*client.DNSState, error) {
 	if m.state != nil && m.state.dnsSubmitted() {
+		if dns := m.state.lastProposedDNS(); dns != nil {
+			return &client.DNSState{
+				DecentralizedNamespace: namespace,
+				Owners:                 dns.GetOwners(),
+				Threshold:              dns.GetThreshold(),
+				Serial:                 2,
+			}, nil
+		}
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{"fp-owner-p1", "fp-owner-p2", testNewNSFP},
