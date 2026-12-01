@@ -38,6 +38,10 @@ type CantonClient interface {
 	// registered in the participant vault. usage filters vault keys by purpose.
 	LookupKmsSigningKey(ctx context.Context, kmsKeyID string, usage []cryptov30.SigningKeyUsage) (*cryptov30.SigningPublicKey, error)
 
+	// HasSigningKey reports whether the participant vault holds the private
+	// signing key with the given fingerprint and usage.
+	HasSigningKey(ctx context.Context, fingerprint string, usage cryptov30.SigningKeyUsage) (bool, error)
+
 	// GetNamespaceFingerprint returns the namespace fingerprint for a named
 	// key by cross-referencing the vault (ListMyKeys) with namespace
 	// delegations (ListNamespaceDelegation).

@@ -202,6 +202,10 @@ func (m *mockCantonClient) LookupKmsSigningKey(_ context.Context, kmsKeyID strin
 	}, nil
 }
 
+func (m *mockCantonClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
+
 func (m *mockCantonClient) GetNamespaceFingerprint(_ context.Context, keyName string, _ string, _ []string) (string, error) {
 	raw := sha256.Sum256([]byte(m.participantID + ":" + keyName))
 
