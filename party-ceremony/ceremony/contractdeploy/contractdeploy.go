@@ -21,8 +21,8 @@
 //
 // Same pattern as the onboarding and kick ceremonies: all operations are
 // idempotent via the Operations framework cache. [ErrThresholdNotMet] is
-// returned until all participants have uploaded their DARs and signed the
-// transaction. The sequence completes when all steps succeed.
+// returned until all participants have uploaded their DARs and the party's
+// signing threshold of them have signed the transaction. The sequence completes when all steps succeed.
 package contractdeploy
 
 import (
@@ -36,8 +36,8 @@ import (
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 )
 
-// ErrThresholdNotMet is returned by [ContractDeploySequence] when not all
-// participants have completed their step. Callers should treat this as
+// ErrThresholdNotMet is returned by [ContractDeploySequence] when a
+// participant still has to upload DARs or the signing threshold is not met. Callers should treat this as
 // a "come back later" signal.
 var ErrThresholdNotMet = errors.New("threshold not met: more participants must complete their step")
 
@@ -49,7 +49,8 @@ var ErrThresholdNotMet = errors.New("threshold not met: more participants must c
 //     instantly — they reflect work done by previous actors.
 //   - Participants are resolved dynamically from the Canton topology store via
 //     [FetchParticipantsOp];
-//   - If not all participants have uploaded DARs or signed, [ErrThresholdNotMet]
+//   - If not all participants have uploaded DARs, or fewer than the party's
+//     signing threshold have signed, [ErrThresholdNotMet]
 //     is returned so the caller knows to retry after more actors run.
 //   - Once all steps succeed, the sequence returns the deployed contract ID.
 var ContractDeploySequence = operations.NewSequence(
@@ -82,7 +83,7 @@ var ContractDeploySequence = operations.NewSequence(
 		participants := fetchReport.Output.Participants
 		out.State.Participants = participants
 		out.State.DARsRequired = len(participants)
-		out.State.SignRequired = len(participants)
+		out.State.SignRequired = fetchReport.Output.SignaturesRequired()
 
 		deps.Logger.Infow("Participants resolved from topology",
 			"party", in.DecentralizedPartyID,
@@ -171,38 +172,31 @@ var ContractDeploySequence = operations.NewSequence(
 
 		// ── Step 5: Sign submission ──────────────────────────────────────────
 		out.State.Phase = PhaseSigning
-		signs := make([]ledger.SignSubmissionOutput, 0, len(participants))
-		for _, pid := range participants {
-			r, signErr := operations.ExecuteOperation(b, ledger.SignSubmissionOp, deps, ledger.SignSubmissionInput{
-				ParticipantID:           pid,
-				PreparedTransactionHash: prep.PreparedTransactionHash,
-				PreparedTxB64:           prep.PreparedTxB64,
-				KnownSigningKeysB64:     fetchReport.Output.PartySigningKeysB64,
-			})
-			if signErr != nil {
-				deps.Logger.Infow("Signing pending", "participant", pid, "err", signErr)
-
-				continue
-			}
-			signs = append(signs, r.Output)
-			out.State.Signed = append(out.State.Signed, pid)
+		runner, err := deps.AdminClient.GetParticipantUID(b.GetContext())
+		if err != nil {
+			return out, fmt.Errorf("sign-submission: getting participant UID: %w", err)
+		}
+		sigsB64, signed, err := ledger.CollectSignatures(b, deps, participants, out.State.SignRequired, runner, ledger.SignSubmissionInput{
+			PreparedTransactionHash: prep.PreparedTransactionHash,
+			PreparedTxB64:           prep.PreparedTxB64,
+			KnownSigningKeysB64:     fetchReport.Output.PartySigningKeysB64,
+			HashingSchemeVersion:    prep.HashingSchemeVersion,
+		})
+		out.State.Signed = signed
+		if err != nil {
+			return out, fmt.Errorf("sign-submission: %w", err)
 		}
 
-		if len(signs) < len(participants) {
-			deps.Logger.Warnw("Not all participants have signed",
-				"signed", len(signs), "required", len(participants))
+		if len(sigsB64) < out.State.SignRequired {
+			deps.Logger.Warnw("Signing threshold not met",
+				"signed", len(sigsB64), "required", out.State.SignRequired)
 
-			return out, fmt.Errorf("%w: %d/%d participants have signed",
-				ErrThresholdNotMet, len(signs), len(participants))
+			return out, fmt.Errorf("%w: %d/%d required signatures",
+				ErrThresholdNotMet, len(sigsB64), out.State.SignRequired)
 		}
 
-		sigsB64 := make([]string, len(signs))
-		for i, s := range signs {
-			sigsB64[i] = s.SignatureB64
-		}
-
-		deps.Logger.Infow("All participants signed",
-			"participants", len(signs),
+		deps.Logger.Infow("Signing threshold met",
+			"participants", len(sigsB64),
 		)
 
 		// ── Step 6: Execute submission ───────────────────────────────────────

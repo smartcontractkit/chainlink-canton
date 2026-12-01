@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,6 +13,26 @@ func getPathLabel(c *gin.Context, unmatchedLabel string) string {
 	}
 
 	return unmatchedLabel
+}
+
+// otherMethodLabel is the catch-all label for any HTTP method the API does not serve.
+// Client-supplied method tokens are never used as a metric label directly: their number
+// and length are unbounded, and every distinct label value retains a new metric series
+// in the OpenTelemetry SDK for the lifetime of the process.
+const otherMethodLabel = "OTHER"
+
+// servedMethods is the fixed set of HTTP methods the API serves.
+var servedMethods = map[string]struct{}{
+	http.MethodGet:  {},
+	http.MethodPost: {},
+}
+
+func getMethodLabel(method string) string {
+	if _, ok := servedMethods[method]; ok {
+		return method
+	}
+
+	return otherMethodLabel
 }
 
 func RequestMonitoringMiddleware(metrics HTTPAPIMetrics) gin.HandlerFunc {
@@ -29,7 +50,7 @@ func RequestMonitoringMiddleware(metrics HTTPAPIMetrics) gin.HandlerFunc {
 			c.Request.Context(),
 			duration,
 			getPathLabel(c, unmatchedPathLabel),
-			c.Request.Method,
+			getMethodLabel(c.Request.Method),
 			c.Writer.Status(),
 		)
 	}
