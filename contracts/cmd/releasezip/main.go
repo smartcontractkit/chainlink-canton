@@ -112,7 +112,9 @@ func writeZip(outPath, darsDir string, files []string) error {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
 		// Entries are stored flat (basename only), matching the previous `zip -j` behavior.
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: name})
+		// Method must be set explicitly: the zero value is zip.Store, which would
+		// bypass compression entirely (including the registered Deflate compressor).
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
 		if err != nil {
 			return fmt.Errorf("add %s to zip: %w", name, err)
 		}
