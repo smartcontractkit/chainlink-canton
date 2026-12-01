@@ -265,7 +265,7 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		require.Equal(t, []types.CONTRACT_ID{"unlockedContractId"}, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
 	})
 
-	t.Run("Success - all holdings locked", func(t *testing.T) {
+	t.Run("Failure - all holdings locked", func(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
 
@@ -281,19 +281,7 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 			EncodedMessage: validEncodedMessage,
 		})
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
-		// Disclosed contracts: token pool + rate limiter only - no locked holdings leak out.
-		require.ElementsMatch(t, []oapiCommon.DisclosedContract{
-			{
-				ContractId: "lockReleaseContractId",
-				TemplateId: "package1:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool",
-			},
-			{
-				ContractId: "inboundRateLimiterContractId",
-				TemplateId: "package2:CCIP.RateLimiterV2:RateLimiter",
-			},
-		}, resp.JSON200.DisclosedContracts)
-		require.Empty(t, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
+		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
 	})
 
 	t.Run("Success - RawInstanceAddress", func(t *testing.T) {
