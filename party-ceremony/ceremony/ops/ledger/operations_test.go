@@ -187,3 +187,24 @@ func TestExpectedExerciseCheck_AcceptsAChoiceExercisedThroughTheExpectedInterfac
 		})
 	}
 }
+
+func TestFetchParticipantsOutput_SignaturesRequired(t *testing.T) {
+	t.Parallel()
+
+	four := []string{"p1", "p2", "p3", "p4"}
+	cases := map[string]struct {
+		threshold uint32
+		want      int
+	}{
+		"party threshold":                 {threshold: 3, want: 3},
+		"no signing keys means every one": {threshold: 0, want: 4},
+		"threshold above participants":    {threshold: 5, want: 4},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			out := ledger.FetchParticipantsOutput{Participants: four, PartySigningThreshold: tc.threshold}
+			require.Equal(t, tc.want, out.SignaturesRequired())
+		})
+	}
+}

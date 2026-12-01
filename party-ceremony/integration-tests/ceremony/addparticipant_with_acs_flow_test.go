@@ -303,7 +303,10 @@ func (s *AddParticipantWithAcsFlowTestSuite) TestAddParticipantWithAcsFlow() {
 		acsKMS, // p3 uses the ACS ceremony KMS config
 	}
 	sr2, recorders2 := s.runContractDeployFlow(t, s.PartyID, "add-with-acs-post-deploy", kmsCfgsForSecondDeploy)
-	assertRecordersMatchKMSConfig(t, kmsCfgsForSecondDeploy, recorders2)
+	// p3 and p1 meet the 2-of-3 signing threshold, so p2 never signs.
+	assertRecordersMatchKMSConfig(t,
+		[]client.KMSConfig{kmsCfgsForSecondDeploy[0], kmsCfgsForSecondDeploy[2]},
+		[]*recordingKMSAPI{recorders2[0], recorders2[2]})
 	require.NotEmpty(t, sr2.Output.ContractID, "second contract deploy should produce a contract ID")
 	t.Logf("Second contract ID: %s", sr2.Output.ContractID)
 

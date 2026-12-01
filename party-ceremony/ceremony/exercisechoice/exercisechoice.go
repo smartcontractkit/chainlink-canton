@@ -13,8 +13,8 @@ import (
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 )
 
-// ErrThresholdNotMet is returned by [ExerciseChoiceSequence] when not all
-// participants have completed their step.
+// ErrThresholdNotMet is returned by [ExerciseChoiceSequence] when fewer
+// participants than the party's signing threshold have signed.
 var ErrThresholdNotMet = errors.New("threshold not met: more participants must complete their step")
 
 // ExerciseChoiceSequence orchestrates the exercise choice ceremony.
@@ -44,7 +44,7 @@ var ExerciseChoiceSequence = operations.NewSequence(
 		}
 		participants := fetchReport.Output.Participants
 		out.State.Participants = participants
-		out.State.SignRequired = len(participants)
+		out.State.SignRequired = fetchReport.Output.SignaturesRequired()
 
 		out.State.Phase = PhaseGrantRights
 		for _, pid := range participants {
@@ -91,30 +91,20 @@ var ExerciseChoiceSequence = operations.NewSequence(
 		if err != nil {
 			return out, fmt.Errorf("sign-submission: getting participant UID: %w", err)
 		}
-		sigsB64 := make([]string, 0, len(participants))
-		for _, pid := range participants {
-			r, signErr := operations.ExecuteOperation(b, ledger.SignSubmissionOp, deps, ledger.SignSubmissionInput{
-				ParticipantID:           pid,
-				PreparedTransactionHash: prep.PreparedTransactionHash,
-				PreparedTxB64:           prep.PreparedTxB64,
-				KnownSigningKeysB64:     fetchReport.Output.PartySigningKeysB64,
-				HashingSchemeVersion:    prep.HashingSchemeVersion,
-				Expected:                expected,
-			})
-			if signErr != nil {
-				if pid == runner {
-					return out, fmt.Errorf("sign-submission: %w", signErr)
-				}
-				deps.Logger.Infow("Signing pending", "participant", pid, "err", signErr)
-
-				continue
-			}
-			sigsB64 = append(sigsB64, r.Output.SignatureB64)
-			out.State.Signed = append(out.State.Signed, pid)
+		sigsB64, signed, err := ledger.CollectSignatures(b, deps, participants, out.State.SignRequired, runner, ledger.SignSubmissionInput{
+			PreparedTransactionHash: prep.PreparedTransactionHash,
+			PreparedTxB64:           prep.PreparedTxB64,
+			KnownSigningKeysB64:     fetchReport.Output.PartySigningKeysB64,
+			HashingSchemeVersion:    prep.HashingSchemeVersion,
+			Expected:                expected,
+		})
+		out.State.Signed = signed
+		if err != nil {
+			return out, fmt.Errorf("sign-submission: %w", err)
 		}
-		if len(sigsB64) < len(participants) {
-			return out, fmt.Errorf("%w: %d/%d participants have signed",
-				ErrThresholdNotMet, len(sigsB64), len(participants))
+		if len(sigsB64) < out.State.SignRequired {
+			return out, fmt.Errorf("%w: %d/%d required signatures",
+				ErrThresholdNotMet, len(sigsB64), out.State.SignRequired)
 		}
 
 		out.State.Phase = PhaseExecute

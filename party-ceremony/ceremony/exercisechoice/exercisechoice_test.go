@@ -3,6 +3,7 @@ package exercisechoice_test
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 
@@ -28,6 +29,8 @@ type fakeAdmin struct {
 	client.CantonClient
 	participantID string
 	participants  []string
+	// threshold defaults to every participant.
+	threshold uint32
 }
 
 func (f *fakeAdmin) GetParticipantUID(context.Context) (string, error) { return f.participantID, nil }
@@ -38,9 +41,14 @@ func (f *fakeAdmin) GetP2P(context.Context, string, string) (*client.P2PState, e
 		infos = append(infos, client.P2PParticipantInfo{ParticipantUID: pid})
 	}
 
+	threshold := f.threshold
+	if threshold == 0 {
+		threshold = uint32(len(f.participants))
+	}
+
 	return &client.P2PState{
 		Participants:     infos,
-		PartySigningKeys: &client.P2PSigningKeysInfo{Keys: []string{"k1", "k2"}, Threshold: 2},
+		PartySigningKeys: &client.P2PSigningKeysInfo{Keys: f.participants, Threshold: threshold},
 	}, nil
 }
 
@@ -51,7 +59,9 @@ type fakeLedger struct {
 	disclosed     [][]*apiv2.DisclosedContract
 	actAs, readAs []string
 	executions    int
-	tamper        func(*interactive.PreparedTransaction)
+	// failExecutions fails this many ExecuteSubmission calls before succeeding.
+	failExecutions int
+	tamper         func(*interactive.PreparedTransaction)
 	// hashOnly changes the transaction that is hashed but not the one returned.
 	hashOnly func(*interactive.PreparedTransaction)
 }
@@ -121,6 +131,11 @@ func exerciseTx(cmd *apiv2.ExerciseCommand) *interactive.PreparedTransaction {
 }
 
 func (f *fakeLedger) ExecuteSubmission(context.Context, *interactive.PreparedTransaction, *interactive.PartySignatures, interactive.HashingSchemeVersion) (client.SubmissionResult, error) {
+	if f.failExecutions > 0 {
+		f.failExecutions--
+
+		return client.SubmissionResult{}, errors.New("execute timed out")
+	}
 	f.executions++
 
 	return client.SubmissionResult{
@@ -295,7 +310,7 @@ func TestExerciseChoiceSequence_GrantsActAsOnlyToTheRunningParticipant(t *testin
 		return err
 	}
 
-	require.ErrorContains(t, run("p1"), "1/2 participants have signed", "p1 prepares and signs without waiting for p2's grant")
+	require.ErrorContains(t, run("p1"), "1/2 required signatures", "p1 prepares and signs without waiting for p2's grant")
 	assert.Len(t, ledgers["p1"].prepared, 1)
 	assert.Equal(t, []string{"p1-user"}, ledgers["p1"].actAs)
 	assert.Empty(t, ledgers["p2"].actAs)
@@ -322,8 +337,8 @@ func TestExerciseChoiceSequence_GrantsActAsOnlyToThePreparerAndTheSubmitter(t *t
 		return err
 	}
 
-	require.ErrorContains(t, run("p1"), "1/3 participants have signed")
-	require.ErrorContains(t, run("p2"), "2/3 participants have signed")
+	require.ErrorContains(t, run("p1"), "1/3 required signatures")
+	require.ErrorContains(t, run("p2"), "2/3 required signatures")
 	require.NoError(t, run("p3"))
 
 	assert.Equal(t, 1, ledgers["p3"].executions)
@@ -427,7 +442,7 @@ func TestExerciseChoiceSequence_TreatsAnOmittedLabelledFieldAsNone(t *testing.T)
 				exercisechoice.ExerciseChoiceSequence, d, in)
 
 			if tc.signs {
-				require.ErrorContains(t, err, "1/2 participants have signed")
+				require.ErrorContains(t, err, "1/2 required signatures")
 				assert.Equal(t, 1, signed)
 			} else {
 				require.ErrorContains(t, err, ledger.ErrPreparedTxMismatch.Error())
@@ -514,7 +529,7 @@ func TestExerciseChoiceSequence_ComparesTheChoiceArgumentByValue(t *testing.T) {
 				exercisechoice.ExerciseChoiceSequence, d, in)
 
 			if tc.signs {
-				require.ErrorContains(t, err, "1/2 participants have signed")
+				require.ErrorContains(t, err, "1/2 required signatures")
 				assert.Equal(t, 1, signed)
 			} else {
 				require.ErrorContains(t, err, ledger.ErrPreparedTxMismatch.Error())
@@ -522,4 +537,62 @@ func TestExerciseChoiceSequence_ComparesTheChoiceArgumentByValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExerciseChoiceSequence_SubmitsAtThePartySigningThresholdAndNotAgain(t *testing.T) {
+	t.Parallel()
+
+	reporter := operations.NewMemoryReporter()
+	ledgers := map[string]*fakeLedger{"p1": {}, "p2": {}, "p3": {}, "p4": {}}
+	signed := map[string]*int{"p1": new(int), "p2": new(int), "p3": new(int), "p4": new(int)}
+	run := func(pid string) (operations.SequenceReport[exercisechoice.ExerciseChoiceInput, exercisechoice.ExerciseChoiceOutput], error) {
+		d := deps(pid, ledgers[pid])
+		d.AdminClient = &fakeAdmin{participantID: pid, participants: []string{"p1", "p2", "p3", "p4"}, threshold: 3}
+		d.Signer = fakeSigner{signed: signed[pid]}
+
+		return operations.ExecuteSequence(operations.NewBundle(t.Context, logger.Nop(), reporter), exercisechoice.ExerciseChoiceSequence, d, input())
+	}
+
+	_, err := run("p1")
+	require.ErrorContains(t, err, "1/3 required signatures")
+	_, err = run("p3")
+	require.ErrorContains(t, err, "2/3 required signatures")
+	sr, err := run("p2")
+	require.NoError(t, err, "three of four signatures meet the threshold")
+	assert.Equal(t, 1, ledgers["p2"].executions)
+	assert.Equal(t, []string{"p1", "p2", "p3"}, sr.Output.State.Signed)
+
+	late, err := run("p4")
+	require.NoError(t, err, "a resume after submission reuses the cached result")
+	assert.Zero(t, *signed["p4"], "p4 does not sign once the threshold is met")
+	assert.Zero(t, ledgers["p4"].executions, "p4 does not submit a second time")
+	assert.Equal(t, sr.Output.UpdateID, late.Output.UpdateID)
+}
+
+func TestExerciseChoiceSequence_ResumeAfterAFailedSubmitReusesTheSameSigners(t *testing.T) {
+	t.Parallel()
+
+	reporter := operations.NewMemoryReporter()
+	ledgers := map[string]*fakeLedger{"p1": {}, "p2": {failExecutions: 1}, "p3": {}, "p4": {}}
+	signed := map[string]*int{"p1": new(int), "p2": new(int), "p3": new(int), "p4": new(int)}
+	run := func(pid string) (operations.SequenceReport[exercisechoice.ExerciseChoiceInput, exercisechoice.ExerciseChoiceOutput], error) {
+		d := deps(pid, ledgers[pid])
+		d.AdminClient = &fakeAdmin{participantID: pid, participants: []string{"p1", "p2", "p3", "p4"}, threshold: 3}
+		d.Signer = fakeSigner{signed: signed[pid]}
+
+		return operations.ExecuteSequence(operations.NewBundle(t.Context, logger.Nop(), reporter), exercisechoice.ExerciseChoiceSequence, d, input())
+	}
+
+	_, err := run("p3")
+	require.ErrorContains(t, err, "1/3 required signatures")
+	_, err = run("p1")
+	require.ErrorContains(t, err, "2/3 required signatures")
+	_, err = run("p2")
+	require.ErrorContains(t, err, "execute timed out", "p2 signs third and its submit fails")
+
+	sr, err := run("p4")
+	require.NoError(t, err, "p4 submits the three cached signatures")
+	assert.Zero(t, *signed["p4"], "p4 does not sign once the threshold is met")
+	assert.Equal(t, 1, ledgers["p4"].executions)
+	assert.Equal(t, []string{"p1", "p2", "p3"}, sr.Output.State.Signed)
 }

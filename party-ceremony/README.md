@@ -273,7 +273,9 @@ deploy the MCMS contract.
 **Threshold gates:**
 
 - Step 4 requires all participants to have uploaded DARs in step 3.
-- Step 6 requires all participants to have signed in step 5.
+- Step 6 requires the party's signing threshold of participants to have signed
+  in step 5, for example 3 of 4. A participant that resumes after the threshold
+  is met does not sign, and reuses the recorded submission.
 
 If the connected operator's own signature fails in step 5, the run stops with
 that error instead of reporting it as pending. Another participant's signing
@@ -310,11 +312,12 @@ setup uses it for the `ccipOwner` provider and registrar choices.
 
 **Threshold gates:**
 
-- Step 6 requires all participants to have signed in step 5.
+- Step 6 requires the party's signing threshold of participants to have signed
+  in step 5, as in contract deploy.
 
 Step 3 does not gate the ceremony. Only the run that prepares and the run that
 submits grant actAs, each to its own user. A run that only signs grants none.
-Whoever resumes last submits. If the connected operator declines to sign, the
+The run that meets the threshold submits. If the connected operator declines to sign, the
 run stops with that rejection instead of waiting for more signers.
 
 Before signing, each participant decodes the prepared transaction. It refuses

@@ -1,7 +1,9 @@
 package tests
 
 import (
+	"path/filepath"
 	"strings"
+	"testing"
 
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -10,7 +12,11 @@ import (
 
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony"
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/addparticipant"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/contractdeploy"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/exercisechoice"
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/kick"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/ops/ledger"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/client"
 )
 
 // AddParticipantFlowTestSuite validates adding a participant back to a
@@ -230,4 +236,68 @@ func (s *AddParticipantFlowTestSuite) TestAddParticipantFlow() {
 	require.NoError(t, err, "idempotent re-run should succeed")
 	assert.Equal(t, addResult.Output, addResultCached.Output, "cached result should match")
 	s.assertReportsDoNotContainKMS(sharedAddReporter)
+
+	s.assertLedgerCeremoniesSubmitAtThreshold(t, []client.KMSConfig{
+		s.kmsConfigFor(0, "onboarding"),
+		s.kmsConfigFor(1, "onboarding"),
+		addKMS,
+	})
+}
+
+// assertLedgerCeremoniesSubmitAtThreshold creates and then updates a contract
+// as the 2-of-3 party. Each ceremony submits after the second signature, and
+// the third participant's later resume does not submit again.
+func (s *AddParticipantFlowTestSuite) assertLedgerCeremoniesSubmitAtThreshold(t *testing.T, kmsCfgs []client.KMSConfig) {
+	t.Helper()
+	darLoader := ledger.FileDARLoader(filepath.Join("..", "..", "..", "contracts", "dars"))
+	deps, _ := s.ledgerCeremonyDeps(t, "threshold", kmsCfgs, darLoader)
+	uids := []string{s.Actors[0].uid, s.Actors[1].uid, s.Actors[2].uid}
+
+	deployInput := contractdeploy.ContractDeployInput{
+		DecentralizedPartyID: s.PartyID,
+		SynchronizerID:       s.SynchronizerID,
+		Packages:             []contractdeploy.PackageRef{{Name: disclosedTargetPackageName, Version: "dev"}},
+		TemplateModule:       "Main",
+		TemplateEntity:       "DisclosedTarget",
+		ContractArgs:         buildContractArgs(t, s.PartyID),
+	}
+	deployReporter := operations.NewMemoryReporter()
+	deploy := func(i int) (operations.SequenceReport[contractdeploy.ContractDeployInput, contractdeploy.ContractDeployOutput], error) {
+		return operations.ExecuteSequence(operations.NewBundle(t.Context, logger.Test(t), deployReporter), contractdeploy.ContractDeploySequence, deps[i], deployInput)
+	}
+	for _, i := range []int{0, 1} {
+		_, err := deploy(i)
+		require.ErrorContains(t, err, contractdeploy.ErrThresholdNotMet.Error(), "p%d uploads DARs", i+1)
+	}
+	_, err := deploy(2)
+	require.ErrorContains(t, err, "1/2 required signatures", "p3 uploads DARs, prepares and signs")
+	deployed, err := deploy(0)
+	require.NoError(t, err, "p1's signature meets the 2-of-3 threshold")
+	require.NotEmpty(t, deployed.Output.ContractID)
+	assert.ElementsMatch(t, []string{uids[0], uids[2]}, deployed.Output.State.Signed, "p2 never signed the create")
+
+	exerciseInput := exercisechoice.ExerciseChoiceInput{
+		DecentralizedPartyID: s.PartyID,
+		SynchronizerID:       s.SynchronizerID,
+		PackageID:            "#" + disclosedTargetPackageName,
+		TemplateModule:       "Main",
+		TemplateEntity:       "DisclosedTarget",
+		ContractID:           deployed.Output.ContractID,
+		Choice:               "UpdateValue",
+		ChoiceArgument:       `{"record":{"fields":[{"label":"newValue","value":{"int64":"7"}}]}}`,
+	}
+	exerciseReporter := operations.NewMemoryReporter()
+	exercise := func(i int) (operations.SequenceReport[exercisechoice.ExerciseChoiceInput, exercisechoice.ExerciseChoiceOutput], error) {
+		return operations.ExecuteSequence(operations.NewBundle(t.Context, logger.Test(t), exerciseReporter), exercisechoice.ExerciseChoiceSequence, deps[i], exerciseInput)
+	}
+	_, err = exercise(0)
+	require.ErrorContains(t, err, "1/2 required signatures", "p1 prepares and signs")
+	updated, err := exercise(1)
+	require.NoError(t, err, "p2's signature meets the 2-of-3 threshold")
+	require.NotEmpty(t, updated.Output.UpdateID)
+	assert.ElementsMatch(t, []string{uids[0], uids[1]}, updated.Output.State.Signed, "p3 never signed the exercise")
+
+	late, err := exercise(2)
+	require.NoError(t, err, "p3's resume after submission reuses the result")
+	assert.Equal(t, updated.Output.UpdateID, late.Output.UpdateID, "p3 does not submit a second time")
 }
