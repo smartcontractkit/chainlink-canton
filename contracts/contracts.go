@@ -152,7 +152,7 @@ var ReleasedVersions map[Package][]string = map[Package][]string{
 	CCIPEventsV2:                       []string{"2.0.0"},
 	CCIPExecutorV2:                     []string{"2.0.0"},
 	CCIPExtensionAPIV2:                 []string{"2.0.0"},
-	CCIPFactoryV2:                      []string{"2.0.0", "2.1.0", "2.1.1"},
+	CCIPFactoryV2:                      []string{"2.1.1"},
 	CCIPLockReleaseTokenPoolV2:         []string{"2.0.0", "2.1.0", "2.1.1", "2.1.2"},
 	CCIPRateLimiterV2:                  []string{"2.0.0", "2.0.1", "2.0.2"},
 	CCIPReceiverV2:                     []string{"2.0.0", "2.1.0"},
@@ -177,7 +177,8 @@ var ReleasedVersions map[Package][]string = map[Package][]string{
 // release zip. Their DAR files remain frozen in `dars/released` because daml.yaml
 // `upgrades:` references and dpm upgrade-check rely on them.
 var RetractedVersions map[Package][]string = map[Package][]string{
-	Link: []string{"2.0.0"},
+	CCIPFactoryV2: []string{"2.0.0", "2.1.0"},
+	Link:          []string{"2.0.0"},
 }
 
 // IsRetracted reports whether the given package version is retracted.
