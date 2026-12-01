@@ -74,6 +74,10 @@ func (m *mockReplicationClient) LookupKmsSigningKey(context.Context, string, []c
 	return nil, errNotImplemented
 }
 
+func (m *mockReplicationClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
+
 func (m *mockReplicationClient) GetNamespaceFingerprint(context.Context, string, string, []string) (string, error) {
 	return "", nil
 }

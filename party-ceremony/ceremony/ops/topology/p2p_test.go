@@ -42,6 +42,10 @@ func (m *p2pMockClient) LookupKmsSigningKey(context.Context, string, []cryptov30
 	return nil, errors.New("not implemented")
 }
 
+func (m *p2pMockClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
+
 func (m *p2pMockClient) GetNamespaceFingerprint(context.Context, string, string, []string) (string, error) {
 	return "", errors.New("not implemented")
 }

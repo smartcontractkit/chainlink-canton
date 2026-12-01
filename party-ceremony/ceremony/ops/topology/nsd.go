@@ -8,6 +8,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/ops/keys"
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/client"
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/helpers"
 
@@ -79,6 +80,12 @@ var ProposeNamespaceDelegationOp = operations.NewOperation(
 			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
 				fmt.Errorf("propose-nsd: namespace %s is not the key's own fingerprint %s", in.Namespace, fingerprint),
 			)
+		}
+		// Also covers a delegation someone else already published for this
+		// key: "already exists" below must not count as this node's own.
+		if err := keys.VerifyLocalKey(ctx, deps.Client, "", fingerprint,
+			cryptov30.SigningKeyUsage_SIGNING_KEY_USAGE_NAMESPACE); err != nil {
+			return ProposeNSDOutput{}, operations.NewUnrecoverableError(fmt.Errorf("propose-nsd: %w", err))
 		}
 
 		// Build NamespaceDelegation mapping with CanSignAllMappings restriction.

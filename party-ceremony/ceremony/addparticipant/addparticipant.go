@@ -105,6 +105,10 @@ var AddParticipantSequence = operations.NewSequence(
 		// Only the new participant publishes its NSD. Everyone else waits for it
 		// to become visible instead of authorizing a delegation from the reports.
 		if runnerUID == in.NewParticipantID {
+			// A cached key report for this node may not have been written by it.
+			if vErr := newMember.VerifyLocal(ctx, deps.Client); vErr != nil {
+				return out, fmt.Errorf("new member key: %w", vErr)
+			}
 			_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
 				ParticipantID:  in.NewParticipantID,
 				SigningKeyB64:  newMember.SigningKeyB64,

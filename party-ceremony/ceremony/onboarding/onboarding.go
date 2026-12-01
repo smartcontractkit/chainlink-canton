@@ -106,6 +106,13 @@ var OnboardingSequence = operations.NewSequence(
 			return out, fmt.Errorf("fetching client participant ID: %w", err)
 		}
 
+		// A cached key report for this node may not have been written by it.
+		if m, ok := keyFor[pid]; ok {
+			if err := m.VerifyLocal(b.GetContext(), deps.Client); err != nil {
+				return out, fmt.Errorf("member key for %s: %w", pid, err)
+			}
+		}
+
 		// ── Step 2: Namespace delegation ─────────────────────────────────────
 		out.State.Phase = PhaseNSD
 		for _, memberPID := range out.State.KeysGenerated {

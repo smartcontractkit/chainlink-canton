@@ -177,6 +177,17 @@ var KeyRotationSequence = operations.NewSequence(
 		rotatedKeys := keyReport.Output
 		out.State.TargetKeyGenReady = true
 
+		runnerUID, err := deps.Client.GetParticipantUID(ctx)
+		if err != nil {
+			return out, fmt.Errorf("fetching runner participant UID: %w", err)
+		}
+		// A cached key report for this node may not have been written by it.
+		if runnerUID == in.TargetParticipantID {
+			if vErr := rotatedKeys.VerifyLocal(ctx, deps.Client, in.TargetNamespaceFingerprint, currentState.PartySigningKeysB64); vErr != nil {
+				return out, fmt.Errorf("rotated keys: %w", vErr)
+			}
+		}
+
 		// ── Steps 3-6: Namespace key rotation ────────────────────────────────
 		dnsUpdated := false
 		if in.RotateNamespaceKey {
@@ -185,10 +196,6 @@ var KeyRotationSequence = operations.NewSequence(
 			// Step 3: Propose NSD for new namespace key (target only). Everyone
 			// else waits for it to become visible instead of authorizing a
 			// delegation from the reports.
-			runnerUID, uidErr := deps.Client.GetParticipantUID(ctx)
-			if uidErr != nil {
-				return out, fmt.Errorf("fetching runner participant UID: %w", uidErr)
-			}
 			if runnerUID == in.TargetParticipantID {
 				_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
 					ParticipantID:  in.TargetParticipantID,
