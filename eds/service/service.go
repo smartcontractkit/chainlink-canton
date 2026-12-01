@@ -253,13 +253,19 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 		return ctx.Err()
 	}
 
+	// MaxHeaderBytes bounds the request line and header size instead of Go's 1 MiB default,
+	// so oversized request lines (e.g. huge HTTP method tokens) are rejected before any
+	// middleware runs on them.
+	const maxHeaderBytes = 64 * 1024
+
 	s := &http.Server{
-		Handler:      router,
-		Addr:         fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
-		BaseContext:  func(_ net.Listener) context.Context { return ctx },
+		Handler:        router,
+		Addr:           fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
+		ReadTimeout:    15 * time.Second,
+		WriteTimeout:   15 * time.Second,
+		IdleTimeout:    60 * time.Second,
+		MaxHeaderBytes: maxHeaderBytes,
+		BaseContext:    func(_ net.Listener) context.Context { return ctx },
 	}
 
 	// Run server in the background
