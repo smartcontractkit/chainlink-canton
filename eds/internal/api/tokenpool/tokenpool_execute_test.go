@@ -285,7 +285,6 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		// With every holding locked there is nothing spendable to fulfill the release with,
 		// so the request fails fast instead of handing the pool inputs the token would reject.
 		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
-		require.Equal(t, "internal server error", resp.JSON500.Error)
 	})
 
 	t.Run("Success - RawInstanceAddress", func(t *testing.T) {

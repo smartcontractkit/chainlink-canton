@@ -558,6 +558,11 @@ func (s *Server) lockReleaseTokenPoolExecute(
 	holdings, ok := s.instrumentHoldingStore.GetHolding(cfg.Owner, lockReleaseTokenPool.InstrumentId)
 	if ok {
 		holdings = s.filterLockedHoldings(holdings)
+		if len(holdings) == 0 {
+			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("no unlocked holdings found for lock release token pool (store)")
+			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "no unlocked holdings found for lock release token pool"})
+			return
+		}
 	}
 
 	// The on-chain release consumes pool holdings worth the message amount, scaled by the pool's
@@ -597,7 +602,7 @@ func (s *Server) lockReleaseTokenPoolExecute(
 		disclosedHoldings, err = bridgeDisclosedHoldings(cfg.disclosureFactory, cfg.Owner, lockReleaseTokenPool.InstrumentId)
 		if err != nil || len(disclosedHoldings) == 0 {
 			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Err(err).Msg("no holdings found for lock release token pool (store + bridge API)")
-			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "internal server error"})
+			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "no holdings found for lock release token pool"})
 			return
 		}
 		inputHoldingCids = make([]types.CONTRACT_ID, len(disclosedHoldings))
