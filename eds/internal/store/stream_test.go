@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -221,4 +222,78 @@ func TestStreamUptimeNotIncrementedByInstantlyRejectedStream(t *testing.T) {
 	err := s.stream(ctx, 0, FiltersByParty{}, cfg, nil, nil, nil)
 	require.ErrorIs(t, err, context.DeadlineExceeded) // stopped by the test
 	assert.Zero(t, metrics.uptime.Load(), "instantly rejected streams must not count uptime")
+}
+
+// errTooLargeRecv mirrors gRPC's receive-overflow error, the signature of an update that
+// cannot be received at the configured limit.
+var errTooLargeRecv = status.Error(codes.ResourceExhausted, "grpc: received message larger than max (5242880 vs. 4194304)")
+
+// A first update too large to receive cannot be skipped (the Ledger API has no smaller
+// representation of an update), so the live stream must fail closed - loudly, with the
+// configuration knob that fixes it.
+func TestStreamFailsClosedOnOversizedUpdate(t *testing.T) {
+	t.Parallel()
+
+	var logBuf bytes.Buffer
+	logger := zerolog.New(&logBuf)
+
+	svc := &fakeUpdateService{getUpdates: func(ctx context.Context, in *apiv2.GetUpdatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetUpdatesResponse], error) {
+		return &fakeStream{recv: func() (*apiv2.GetUpdatesResponse, error) {
+			return nil, errTooLargeRecv
+		}}, nil
+	}}
+	s := &BackfilledStream{logger: logger, metrics: monitoring.NoopEDSMetricLabeler{}, updateService: svc}
+
+	cfg := DefaultStreamConfig()
+	cfg.MaxEmptyReconnects = 3
+	cfg.MaxDisconnected = 0 // isolate the empty-reconnect counter
+	cfg.BackoffMin = time.Millisecond
+	cfg.BackoffMax = 5 * time.Millisecond
+	cfg.LivenessGrace = 50 * time.Millisecond
+
+	err := s.stream(context.Background(), 0, FiltersByParty{}, cfg, nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "without becoming live", "must fail closed after the reconnect budget")
+	assert.Contains(t, logBuf.String(), "increase node.max_grpc_recv_msg_size_bytes", "the failure must name the configuration knob")
+}
+
+// fakeStateService fakes apiv2.StateServiceClient; only GetActiveContracts is wired.
+type fakeStateService struct {
+	apiv2.StateServiceClient
+	getActiveContracts func(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error)
+}
+
+func (f *fakeStateService) GetActiveContracts(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error) {
+	return f.getActiveContracts(ctx, in, opts...)
+}
+
+// fakeACSStream fakes grpc.ServerStreamingClient for the ACS response type.
+type fakeACSStream struct {
+	grpc.ClientStream
+	recv func() (*apiv2.GetActiveContractsResponse, error)
+}
+
+func (f *fakeACSStream) Recv() (*apiv2.GetActiveContractsResponse, error) { return f.recv() }
+
+func (f *fakeACSStream) CloseSend() error { return nil }
+
+// An oversized contract in the ACS snapshot cannot be skipped (the Ledger API has no
+// smaller representation of an active contract), so backfill must fail - loudly, with the
+// configuration knob that fixes it.
+func TestBackfillFailsClosedOnOversizedContract(t *testing.T) {
+	t.Parallel()
+
+	svc := &fakeStateService{getActiveContracts: func(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error) {
+		return &fakeACSStream{recv: func() (*apiv2.GetActiveContractsResponse, error) {
+			return nil, errTooLargeRecv
+		}}, nil
+	}}
+	s := &BackfilledStream{logger: zerolog.Nop(), metrics: monitoring.NoopEDSMetricLabeler{}, stateService: svc}
+
+	err := s.backfill(context.Background(), 10, FiltersByParty{}, func(ctx context.Context, activeContract *apiv2.ActiveContract) error {
+		return nil
+	})
+	require.Error(t, err)
+	require.ErrorIs(t, err, errTooLargeRecv)
+	require.Contains(t, err.Error(), "increase node.max_grpc_recv_msg_size_bytes", "the failure must name the configuration knob")
 }

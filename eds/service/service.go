@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
+	"google.golang.org/grpc"
 
 	chainsel "github.com/smartcontractkit/chain-selectors"
 	"github.com/smartcontractkit/chainlink-common/pkg/beholder"
@@ -89,11 +90,17 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 	chain, err := provider.NewRPCChainProvider(chainDetails.ChainSelector, provider.RPCChainProviderConfig{
 		Participants: []provider.ParticipantConfig{
 			{
-				Endpoints: provider.Endpoints{
-					JSONLedgerAPIURL: "", // not used
-					GRPCLedgerAPIURL: cfg.Node.URL,
-					AdminAPIURL:      "", // not used
-					ValidatorAPIURL:  "", // not used
+				JSONLedgerAPIURL: "", // not used
+				GRPCLedgerAPIURL: cfg.Node.URL,
+				AdminAPIURL:      "", // not used
+				ValidatorAPIURL:  "", // not used
+				// The Ledger API delivers one transaction (or one active-contract entry)
+				// per message, repeating a contract's payload for every representation
+				// requested. Bound the accepted message size explicitly so every update
+				// the participant can emit for our subscriptions is receivable; see
+				// config.DefaultMaxGRPCRecvMsgSizeBytes for the derivation.
+				DialOptions: []grpc.DialOption{
+					grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(cfg.Node.MaxGRPCRecvMsgSizeBytes)),
 				},
 				UserID:       cfg.Node.AuthConfig.UserID,
 				PartyID:      "party-id", // not used, will be taken from contract config instead

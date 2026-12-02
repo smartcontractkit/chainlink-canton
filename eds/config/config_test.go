@@ -267,7 +267,8 @@ chain_selector = "8706591216959472610"
 						UserID: "local-user",
 						JWT:    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30",
 					},
-					MaxRetries: 10,
+					MaxRetries:              10,
+					MaxGRPCRecvMsgSizeBytes: DefaultMaxGRPCRecvMsgSizeBytes, // Default
 				},
 				Monitoring: MonitoringConfig{
 					Enabled: true,
@@ -338,6 +339,7 @@ node.auth.client_secret = 'secretValue'
 						ClientID:     "clientId",
 						ClientSecret: "secretValue",
 					},
+					MaxGRPCRecvMsgSizeBytes: DefaultMaxGRPCRecvMsgSizeBytes, // Default
 				},
 				GlobalAPIConfig: GlobalAPIConfig{
 					MaxBatchSize: 2048,

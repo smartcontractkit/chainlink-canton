@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	apiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"github.com/jpillora/backoff"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type FiltersByParty map[string]*apiv2.Filters
@@ -132,6 +135,15 @@ func (s *BackfilledStream) backfill(
 				return nil
 			}
 			if err != nil {
+				if isRecvMessageTooLarge(err) {
+					// The Ledger API has no smaller representation of an active contract:
+					// create arguments are always delivered in full (Verbose only toggles
+					// field labels), so this entry cannot be located or skipped. Failing
+					// closed here is loud and actionable; the limit is sized to make this
+					// unreachable in practice (see config.DefaultMaxGRPCRecvMsgSizeBytes).
+					return fmt.Errorf("failed to receive active contract (the active contract set contains a contract whose response exceeds the configured gRPC receive limit; increase node.max_grpc_recv_msg_size_bytes): %w", err)
+				}
+
 				return fmt.Errorf("failed to receive active contract: %w", err)
 			}
 
@@ -218,7 +230,17 @@ func (s *BackfilledStream) stream(
 					break reconnect
 				}
 				if err != nil {
+					if isRecvMessageTooLarge(err) {
+						// The Ledger API has no smaller representation of an update:
+						// create arguments are always delivered in full (Verbose only
+						// toggles field labels), so this update cannot be located or
+						// skipped. Failing closed is loud and actionable; the limit is
+						// sized to make this unreachable in practice (see
+						// config.DefaultMaxGRPCRecvMsgSizeBytes).
+						s.logger.Error().Err(err).Int64("offset", offset).Msg("Update exceeds the configured gRPC receive limit; increase node.max_grpc_recv_msg_size_bytes")
+					}
 					s.logger.Warn().Err(err).Msg("Update stream closed by server, reconnecting")
+
 					break reconnect
 				}
 			case <-graceTimer:
@@ -460,4 +482,15 @@ func ReceiveFromStream[T any](ctx context.Context, stream grpc.ServerStreamingCl
 	}()
 
 	return respChan, errChan
+}
+
+// isRecvMessageTooLarge reports whether err is gRPC's receive-overflow error, i.e. the next
+// ledger element cannot be received at the configured receive limit. Other
+// ResourceExhausted errors (server overload, rate limiting) are not skippable.
+func isRecvMessageTooLarge(err error) bool {
+	if err == nil || status.Code(err) != codes.ResourceExhausted {
+		return false
+	}
+
+	return strings.Contains(err.Error(), "received message larger than max")
 }
