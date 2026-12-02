@@ -2,6 +2,7 @@ package tokenpool
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,7 +50,7 @@ func makeClient(t *testing.T, server *Server) oapiTokenPool.ClientWithResponsesI
 // newHoldingContract builds an active holding contract carrying a HoldingV1 interface view, like
 // the ledger would return for e.g. an Amulet or LockedAmulet create event. A nil lock means an
 // unlocked holding.
-func newHoldingContract(contractId string, owner types.PARTY, instrumentId splice_api_token_holding_v1.InstrumentId, lock *splice_api_token_holding_v1.Lock) *apiv2.ActiveContract {
+func newHoldingContract(contractId string, owner types.PARTY, instrumentId splice_api_token_holding_v1.InstrumentId, amount string, lock *splice_api_token_holding_v1.Lock) *apiv2.ActiveContract {
 	return &apiv2.ActiveContract{CreatedEvent: &apiv2.CreatedEvent{
 		ContractId: contractId,
 		TemplateId: &apiv2.Identifier{
@@ -66,7 +67,7 @@ func newHoldingContract(contractId string, owner types.PARTY, instrumentId splic
 			ViewValue: ledger.ConvertToRecord(splice_api_token_holding_v1.HoldingView{
 				Owner:        owner,
 				InstrumentId: instrumentId,
-				Amount:       "100",
+				Amount:       types.NUMERIC(amount),
 				Lock:         lock,
 			}.ToMap()),
 		}},
@@ -150,7 +151,7 @@ func TestServer_PostTokenPoolSend_LockRelease(t *testing.T) {
 		},
 	}}
 
-	holdingContract := newHoldingContract("holdingContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, nil)
+	holdingContract := newHoldingContract("holdingContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
 
 	cfg := config.TokenPoolAPIConfig{
 		TokenPools: map[string]config.TokenPool{
@@ -238,8 +239,70 @@ func TestServer_PostTokenPoolSend_LockRelease(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
 
-		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, nil)
-		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, &splice_api_token_holding_v1.Lock{
+		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
+			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
+		})
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(outboundRL.InstanceAddress()).Return(rateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return([]*apiv2.ActiveContract{lockedContract, unlockedContract}, true)
+
+		resp, err := client.PostTokenPoolSendWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolSendRequest{
+			Message: validMessage,
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		// Disclosed contracts: only the unlocked holding + token pool + rate limiter.
+		require.ElementsMatch(t, []oapiCommon.DisclosedContract{
+			{
+				ContractId: "unlockedContractId",
+				TemplateId: "package3:Splice.Token:Holding",
+			},
+			{
+				ContractId: "lockReleaseContractId",
+				TemplateId: "package1:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool",
+			},
+			{
+				ContractId: "rateLimiterContractId",
+				TemplateId: "package2:CCIP.RateLimiterV2:RateLimiter",
+			},
+		}, resp.JSON200.DisclosedContracts)
+		// The locked holding must not appear in the token-pool-holdings context either.
+		require.Equal(t, []types.CONTRACT_ID{"unlockedContractId"}, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
+	})
+	t.Run("Success - caps holdings at the configured limit", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		// 150 holdings; the response must contain only the 100 smallest (default limit).
+		holdings := make([]*apiv2.ActiveContract, 0, 150)
+		for i := range 150 {
+			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))
+		}
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(outboundRL.InstanceAddress()).Return(rateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return(holdings, true)
+
+		resp, err := client.PostTokenPoolSendWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolSendRequest{
+			Message: validMessage,
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		require.Len(t, resp.JSON200.DisclosedContracts, 102)
+		holdingCids := tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData)
+		require.Len(t, holdingCids, 100)
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0000"))
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0099"))
+		require.NotContains(t, holdingCids, types.CONTRACT_ID("holding-0100"))
+	})
+	t.Run("Success - filters out locked holdings", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
 			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
 		})
 
