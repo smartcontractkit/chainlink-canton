@@ -10,7 +10,8 @@ permissions: {}
 jobs:
   fix-pr:
     name: Fix PR
-    if: github.event.client_payload.slash_command.command == 'auto-fix'
+    # Only same-repository PRs: the job runs PR code with a write token, so fork PRs must never reach it.
+    if: github.event.client_payload.slash_command.command == 'auto-fix' && github.event.client_payload.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       id-token: write
@@ -43,8 +44,10 @@ jobs:
           token: ${{ steps.setup-github-token.outputs.access-token }}
       - name: Remove previous autofix commits
         id: prepare-branch
+        env:
+          HEAD_REF: ${{ github.event.client_payload.pull_request.head.ref }}
         run: |
-          branch="${{ github.event.client_payload.pull_request.head.ref }}"
+          branch="$HEAD_REF"
           reset_target="HEAD"
 
           while true; do
@@ -70,14 +73,16 @@ jobs:
           expected_remote_head="$(git rev-parse "origin/${branch}")"
           echo "expected_remote_head=${expected_remote_head}" >> "$GITHUB_OUTPUT"
       - name: merge target branch
+        env:
+          BASE_REF: ${{ github.event.client_payload.pull_request.base.ref }}
         run: |
           echo 'bindings/generated/** merge=ours' >> .git/info/attributes
           echo 'contracts/dars/** merge=ours' >> .git/info/attributes
           git config --global user.name "Login will be determined by the Github API based on the creator of the token"
           git config --global user.email ""
           git config --local merge.ours.driver true
-          git fetch origin ${{ github.event.client_payload.pull_request.base.ref }}
-          git merge --no-edit "origin/${{ github.event.client_payload.pull_request.base.ref }}"
+          git fetch origin "$BASE_REF"
+          git merge --no-edit "origin/${BASE_REF}"
       - name: Install Go
         uses: actions/setup-go@v6
         with:
@@ -105,9 +110,12 @@ jobs:
           fi
       - name: Verify branch unchanged before signed push
         if: steps.commit.outputs.has_changes == 'true'
+        env:
+          HEAD_REF: ${{ github.event.client_payload.pull_request.head.ref }}
+          EXPECTED_REMOTE_HEAD: ${{ steps.prepare-branch.outputs.expected_remote_head }}
         run: |
-          branch="${{ github.event.client_payload.pull_request.head.ref }}"
-          expected_remote_head="${{ steps.prepare-branch.outputs.expected_remote_head }}"
+          branch="$HEAD_REF"
+          expected_remote_head="$EXPECTED_REMOTE_HEAD"
 
           git fetch origin "$branch"
           current_remote_head="$(git rev-parse "origin/${branch}")"

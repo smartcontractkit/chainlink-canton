@@ -55,11 +55,16 @@ jobs:
           aws-region: ${{ secrets.GATI_AWS_REGION }}
       - name: Checkout code
         uses: actions/checkout@v6
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: contracts/go.mod
+          cache-dependency-path: contracts/go.sum
       - name: Create contract artifacts
         working-directory: contracts
         run: |
           echo "Building Dar artifacts for ${{ needs.release-please.outputs.contracts--tag_name }}"
-          zip -9 -r -j chainlink-ccip-v${{ needs.release-please.outputs.contracts--major }}.${{ needs.release-please.outputs.contracts--minor }}.${{ needs.release-please.outputs.contracts--patch }}.zip ./dars/released
+          go run ./cmd/releasezip -dars ./dars/released -out chainlink-ccip-v${{ needs.release-please.outputs.contracts--major }}.${{ needs.release-please.outputs.contracts--minor }}.${{ needs.release-please.outputs.contracts--patch }}.zip
       - name: Add artifacts to release
         working-directory: contracts
         env:

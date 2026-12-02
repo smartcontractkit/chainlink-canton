@@ -159,3 +159,6 @@ jobs:
         if: always()
         working-directory: contracts
         run: cat summary.md >$GITHUB_STEP_SUMMARY
+      - name: Run Go tests for the contracts module
+        working-directory: contracts
+        run: go test -short -count 1 ./...

@@ -287,6 +287,62 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
 	})
 
+	t.Run("Success - filters out locked holdings", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		unlockedContract := newHoldingContract("unlockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", nil)
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
+			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
+		})
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(inboundRL.InstanceAddress()).Return(inboundRateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return([]*apiv2.ActiveContract{lockedContract, unlockedContract}, true)
+
+		resp, err := client.PostTokenPoolExecuteWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolExecuteRequest{
+			EncodedMessage: validEncodedMessage,
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		// Disclosed contracts: only the unlocked holding + token pool + rate limiter.
+		require.ElementsMatch(t, []oapiCommon.DisclosedContract{
+			{
+				ContractId: "unlockedContractId",
+				TemplateId: "package3:Splice.Token:Holding",
+			},
+			{
+				ContractId: "lockReleaseContractId",
+				TemplateId: "package1:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool",
+			},
+			{
+				ContractId: "inboundRateLimiterContractId",
+				TemplateId: "package2:CCIP.RateLimiterV2:RateLimiter",
+			},
+		}, resp.JSON200.DisclosedContracts)
+		// The locked holding must not appear in the token-pool-holdings context either.
+		require.Equal(t, []types.CONTRACT_ID{"unlockedContractId"}, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
+	})
+
+	t.Run("Failure - all holdings locked", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		lockedContract := newHoldingContract("lockedContractId", types.PARTY(tokenPoolAddress.Owner()), instrumentId, "100", &splice_api_token_holding_v1.Lock{
+			Holders: []types.PARTY{types.PARTY(tokenPoolAddress.Owner())},
+		})
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(inboundRL.InstanceAddress()).Return(inboundRateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return([]*apiv2.ActiveContract{lockedContract}, true)
+
+		resp, err := client.PostTokenPoolExecuteWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolExecuteRequest{
+			EncodedMessage: validEncodedMessage,
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+	})
+
 	t.Run("Success - RawInstanceAddress", func(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
