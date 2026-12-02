@@ -1,17 +1,22 @@
-// Command releasezip builds the chainlink-ccip release zip from the DARs in
-// dars/released, excluding retracted versions (see contracts.RetractedVersions).
+// Command releasezip builds the chainlink-ccip release zip. It packages
+// exactly the DARs whose package versions are listed in
+// contracts.ReleasedVersions, taking their content from the DARs embedded in
+// this module (see contracts.GetDar), so retracted versions (see
+// contracts.RetractedVersions) and any other unregistered file can never ship.
 //
 // Retracted DARs stay in dars/released (daml.yaml `upgrades:` references and
-// dpm upgrade-check rely on them) but must no longer be shipped in release
-// artifacts.
+// dpm upgrade-check rely on them) but are no longer distributed.
 package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"compress/flate"
+	"context"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,12 +25,17 @@ import (
 	"github.com/rs/zerolog/log"
 
 	contracts "github.com/smartcontractkit/chainlink-canton/contracts/v2"
+	"github.com/smartcontractkit/chainlink-canton/contracts/v2/internal/darinfo"
 )
+
+// packageInfoName is the name of the generated package overview entry in the
+// zip.
+const packageInfoName = "PACKAGE_INFO.md"
 
 func main() {
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr})
+	ctx := context.Background()
 
-	darsDir := flag.String("dars", "dars/released", "Directory containing the released DARs to package")
 	out := flag.String("out", "", "Output zip file path")
 	flag.Parse()
 
@@ -33,67 +43,91 @@ func main() {
 		log.Fatal().Msg("-out is required")
 	}
 
-	// Resolve retracted DAR file names and make sure each one actually exists,
-	// so a typo in RetractedVersions fails the release instead of silently
-	// shipping a retracted package.
-	retractedNames := retractedFileNames(*darsDir)
-
-	entries, err := os.ReadDir(*darsDir)
+	// Only DARs of versions marked as released are shipped, sourced from the
+	// artifacts embedded in this module.
+	dars, err := releasedDARs()
 	if err != nil {
-		log.Fatal().Err(err).Str("dir", *darsDir).Msg("failed to read dars directory")
+		log.Fatal().Err(err).Msg("failed to load released DARs")
+	}
+	if len(dars) == 0 {
+		log.Fatal().Msg("no released DARs listed in contracts.ReleasedVersions")
+	}
+	names := slices.Sorted(maps.Keys(dars))
+
+	// Materialize the DARs so dpm inspect-dar can read them.
+	tmpDir, err := os.MkdirTemp("", "releasezip-dars")
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to create temporary directory")
+	}
+	defer os.RemoveAll(tmpDir)
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(tmpDir, name), dars[name], 0o600); err != nil {
+			log.Fatal().Err(err).Str("file", name).Msg("failed to materialize DAR")
+		}
 	}
 
-	var included []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			log.Fatal().Str("name", entry.Name()).Msg("unexpected subdirectory in dars directory")
-		}
-		if retractedNames[entry.Name()] {
-			continue
-		}
-		included = append(included, entry.Name())
+	// Generate the package overview from exactly the DARs that ship in the zip.
+	packageInfo, err := buildPackageInfo(ctx, tmpDir, names)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to generate package info")
 	}
-	slices.Sort(included)
 
-	if err := writeZip(*out, *darsDir, included); err != nil {
+	contents := maps.Clone(dars)
+	contents[packageInfoName] = packageInfo
+	if err := writeZip(*out, contents); err != nil {
 		log.Fatal().Err(err).Str("out", *out).Msg("failed to write zip")
 	}
 
-	if err := verifyZip(*out, retractedNames, len(included)); err != nil {
+	if err := verifyZip(*out, slices.Concat(names, []string{packageInfoName})); err != nil {
 		log.Fatal().Err(err).Str("out", *out).Msg("zip verification failed")
 	}
 
-	excluded := make([]string, 0, len(retractedNames))
-	for name := range retractedNames {
-		excluded = append(excluded, name)
-	}
-	slices.Sort(excluded)
-
 	log.Info().
 		Str("out", *out).
-		Int("included", len(included)).
-		Strs("excluded", excluded).
+		Int("includedDars", len(dars)).
+		Str("packageInfo", packageInfoName).
 		Msg("Release zip created")
 }
 
-// retractedFileNames maps the file name of every retracted package version to
-// true, failing if the file is missing from darsDir.
-func retractedFileNames(darsDir string) map[string]bool {
-	names := make(map[string]bool)
-	for pkg, versions := range contracts.RetractedVersions {
+// releasedDARs returns the content of every DAR listed in
+// contracts.ReleasedVersions, keyed by file name, loaded from the artifacts
+// embedded in this module.
+func releasedDARs() (map[string][]byte, error) {
+	dars := make(map[string][]byte)
+	for pkg, versions := range contracts.ReleasedVersions {
 		for _, version := range versions {
 			name := fmt.Sprintf("%s-%s.dar", pkg, version)
-			if _, err := os.Stat(filepath.Join(darsDir, name)); err != nil {
-				log.Fatal().Err(err).Str("file", name).Msg("retracted DAR not found in dars directory")
+			data, err := contracts.GetDar(pkg, version)
+			if err != nil {
+				return nil, fmt.Errorf("released DAR %s: %w", name, err)
 			}
-			names[name] = true
+			dars[name] = data
 		}
 	}
 
-	return names
+	return dars, nil
 }
 
-func writeZip(outPath, darsDir string, files []string) error {
+// buildPackageInfo renders the PACKAGE_INFO.md package overview from exactly
+// the DARs that ship in the zip. Requires dpm on PATH.
+func buildPackageInfo(ctx context.Context, darsDir string, included []string) ([]byte, error) {
+	paths := make([]string, 0, len(included))
+	for _, name := range included {
+		paths = append(paths, filepath.Join(darsDir, name))
+	}
+	results, err := darinfo.Inspect(ctx, paths)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := darinfo.WriteMarkdown(&buf, results); err != nil {
+		return nil, err
+	}
+
+	return buf.Bytes(), nil
+}
+
+func writeZip(outPath string, files map[string][]byte) error {
 	outFile, err := os.Create(outPath)
 	if err != nil {
 		return fmt.Errorf("create zip: %w", err)
@@ -106,19 +140,15 @@ func writeZip(outPath, darsDir string, files []string) error {
 		return flate.NewWriter(out, flate.BestCompression)
 	})
 
-	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(darsDir, name))
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
-		}
-		// Entries are stored flat (basename only), matching the previous `zip -j` behavior.
-		// Method must be set explicitly: the zero value is zip.Store, which would
-		// bypass compression entirely (including the registered Deflate compressor).
+	// Entries are stored flat (basename only), matching the previous `zip -j` behavior.
+	// Method must be set explicitly: the zero value is zip.Store, which would
+	// bypass compression entirely (including the registered Deflate compressor).
+	for _, name := range slices.Sorted(maps.Keys(files)) {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
 		if err != nil {
 			return fmt.Errorf("add %s to zip: %w", name, err)
 		}
-		if _, err := w.Write(data); err != nil {
+		if _, err := w.Write(files[name]); err != nil {
 			return fmt.Errorf("write %s to zip: %w", name, err)
 		}
 	}
@@ -130,22 +160,24 @@ func writeZip(outPath, darsDir string, files []string) error {
 	return outFile.Close()
 }
 
-// verifyZip re-opens the finished zip and asserts that no retracted entry is
-// present and that the entry count matches the files written.
-func verifyZip(outPath string, retractedNames map[string]bool, wantEntries int) error {
+// verifyZip re-opens the finished zip and asserts that its entries match the
+// expected released DARs exactly: no unregistered file and no missing file.
+func verifyZip(outPath string, wantNames []string) error {
 	r, err := zip.OpenReader(outPath)
 	if err != nil {
 		return fmt.Errorf("open zip for verification: %w", err)
 	}
 	defer r.Close()
 
-	if len(r.File) != wantEntries {
-		return fmt.Errorf("expected %d entries, found %d", wantEntries, len(r.File))
-	}
+	got := make([]string, 0, len(r.File))
 	for _, f := range r.File {
-		if retractedNames[f.Name] {
-			return fmt.Errorf("retracted DAR %s is present in the zip", f.Name)
-		}
+		got = append(got, f.Name)
+	}
+	slices.Sort(got)
+	want := slices.Clone(wantNames)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("zip entries %v do not match expected released DARs %v", got, want)
 	}
 
 	return nil
