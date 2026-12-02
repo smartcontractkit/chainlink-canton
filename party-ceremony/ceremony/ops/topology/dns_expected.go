@@ -6,15 +6,25 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/client"
 
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"google.golang.org/protobuf/proto"
 )
 
 // ErrDNSProposalMismatch is returned when a DNS proposal is not the definition the ceremony expects.
 var ErrDNSProposalMismatch = errors.New("DNS proposal does not match the ceremony")
+
+// IsDNSProposalMismatch reports whether err is an [ErrDNSProposalMismatch].
+// Errors returned by operations.ExecuteOperation keep only their message, so
+// errors.Is alone does not find it there.
+func IsDNSProposalMismatch(err error) bool {
+	return err != nil && (errors.Is(err, ErrDNSProposalMismatch) ||
+		strings.Contains(err.Error(), ErrDNSProposalMismatch.Error()))
+}
 
 // ExpectedDNS is the DecentralizedNamespaceDefinition a ceremony computed
 // itself. The proposal bytes come from the shared reports, so a signer checks
@@ -42,8 +52,8 @@ var errDNSSerialNotCurrent = errors.New("decentralized namespace is not at the s
 // definition the signer's own node reports. It returns an error wrapping
 // [ErrDNSProposalMismatch] when they differ.
 func (e *ExpectedDNS) CheckCurrent(active *client.DNSState) error {
-	if activeSerial := uint32(active.Serial); activeSerial+1 != e.Serial {
-		return fmt.Errorf("%w: node is at serial %d, proposal is serial %d", errDNSSerialNotCurrent, activeSerial, e.Serial)
+	if int64(active.Serial)+1 != int64(e.Serial) {
+		return fmt.Errorf("%w: node is at serial %d, proposal is serial %d", errDNSSerialNotCurrent, active.Serial, e.Serial)
 	}
 	if int(active.Threshold) != e.CurrentThreshold {
 		return fmt.Errorf("%w: node has threshold %d, ceremony read %d",
@@ -97,8 +107,16 @@ func (e *ExpectedDNS) Check(dnsTxB64, proposalHash string) error {
 	if err := proto.Unmarshal(txBytes, &stx); err != nil {
 		return fmt.Errorf("%w: unmarshalling proposal: %w", ErrDNSProposalMismatch, err)
 	}
+	// Canton stores the transaction inside its versioned envelope.
+	var versioned versionv1.UntypedVersionedMessage
+	if err := proto.Unmarshal(stx.GetTransaction(), &versioned); err != nil {
+		return fmt.Errorf("%w: unmarshalling versioned topology transaction: %w", ErrDNSProposalMismatch, err)
+	}
+	if len(versioned.GetData()) == 0 {
+		return fmt.Errorf("%w: topology transaction is not in a versioned envelope", ErrDNSProposalMismatch)
+	}
 	var tx protov30.TopologyTransaction
-	if err := proto.Unmarshal(stx.GetTransaction(), &tx); err != nil {
+	if err := proto.Unmarshal(versioned.GetData(), &tx); err != nil {
 		return fmt.Errorf("%w: unmarshalling topology transaction: %w", ErrDNSProposalMismatch, err)
 	}
 

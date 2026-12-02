@@ -273,7 +273,7 @@ var KeyRotationSequence = operations.NewSequence(
 					SynchronizerID:     in.SynchronizerID,
 					Expected:           expected,
 				})
-				if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+				if topology.IsDNSProposalMismatch(sigErr) {
 					return out, fmt.Errorf("sign-rotation-dns-proposal: %w", sigErr)
 				}
 				if sigErr != nil {

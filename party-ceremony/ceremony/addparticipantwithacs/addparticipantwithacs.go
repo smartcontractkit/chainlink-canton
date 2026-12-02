@@ -257,7 +257,7 @@ var AddParticipantWithAcsSequence = operations.NewSequence(
 				SynchronizerID:     in.SynchronizerID,
 				Expected:           expected,
 			})
-			if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+			if topology.IsDNSProposalMismatch(sigErr) {
 				return out, fmt.Errorf("sign-add-dns-proposal: %w", sigErr)
 			}
 			if sigErr != nil {

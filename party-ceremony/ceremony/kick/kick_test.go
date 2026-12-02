@@ -15,6 +15,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -199,10 +200,15 @@ func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *
 	if m.state != nil && m.state.dnsSubmitted() {
 		m.state.onP2PAuthorizeMapping(mapping)
 	}
-	raw, _ := proto.Marshal(&protov30.TopologyTransaction{
+	inner, _ := proto.Marshal(&protov30.TopologyTransaction{
 		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
 		Serial:    serial,
 		Mapping:   mapping,
+	})
+	// Canton wraps the transaction in its versioned envelope.
+	raw, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: inner},
+		Version: 30,
 	})
 
 	return &protov30.SignedTopologyTransaction{
@@ -261,6 +267,7 @@ func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string)
 				Serial:                 2,
 			}, nil
 		}
+
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{"fp-owner-p1", "fp-owner-p2"},
@@ -684,8 +691,7 @@ func replaceCachedOutput[OUT any](t *testing.T, reporter *operations.MemoryRepor
 
 	reports, err := reporter.GetReports()
 	require.NoError(t, err)
-	for i := len(reports) - 1; i >= 0; i-- {
-		r := reports[i]
+	for _, r := range slices.Backward(reports) {
 		if r.Def.ID != opID || r.Err != nil {
 			continue
 		}
@@ -712,10 +718,15 @@ func withDNSThreshold(t *testing.T, dnsTxB64 string, threshold int32) (string, s
 	require.NoError(t, err)
 	var stx protov30.SignedTopologyTransaction
 	require.NoError(t, proto.Unmarshal(raw, &stx))
+	var versioned versionv1.UntypedVersionedMessage
+	require.NoError(t, proto.Unmarshal(stx.GetTransaction(), &versioned))
 	var tx protov30.TopologyTransaction
-	require.NoError(t, proto.Unmarshal(stx.GetTransaction(), &tx))
+	require.NoError(t, proto.Unmarshal(versioned.GetData(), &tx))
 	tx.GetMapping().GetDecentralizedNamespaceDefinition().Threshold = threshold
-	stx.Transaction, err = proto.Marshal(&tx)
+	inner, err := proto.Marshal(&tx)
+	require.NoError(t, err)
+	versioned.Wrapper = &versionv1.UntypedVersionedMessage_Data{Data: inner}
+	stx.Transaction, err = proto.Marshal(&versioned)
 	require.NoError(t, err)
 	tampered, err := proto.Marshal(&stx)
 	require.NoError(t, err)
@@ -744,7 +755,7 @@ func TestKickSequence_TamperedProposalIsNotSigned(t *testing.T) {
 
 	for _, pid := range []string{"p2", "p1"} {
 		_, err = operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState(pid, state), input)
-		require.ErrorIs(t, err, topology.ErrDNSProposalMismatch, "%s refuses the tampered proposal", pid)
+		require.True(t, topology.IsDNSProposalMismatch(err), "%s refuses the tampered proposal: %v", pid, err)
 	}
 	assert.False(t, state.dnsSubmitted(), "the tampered DNS must never be submitted")
 }
@@ -769,6 +780,6 @@ func TestKickSequence_TamperedCurrentStateIsNotSigned(t *testing.T) {
 	})
 
 	_, err = operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState("p2", state), input)
-	require.ErrorIs(t, err, topology.ErrDNSProposalMismatch, "p2's node disagrees with the cached state")
+	require.True(t, topology.IsDNSProposalMismatch(err), "p2's node disagrees with the cached state: %v", err)
 	assert.False(t, state.dnsSubmitted(), "the DNS must never be submitted")
 }

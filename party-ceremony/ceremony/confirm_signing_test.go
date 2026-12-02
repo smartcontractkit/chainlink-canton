@@ -13,6 +13,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
 	"google.golang.org/protobuf/proto"
@@ -128,8 +129,13 @@ func buildTestDNSTx(t *testing.T) string {
 		Mapping:   mapping,
 	}
 	innerBytes, _ := proto.Marshal(innerTx)
+	// Canton wraps the transaction in its versioned envelope.
+	versionedBytes, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: innerBytes},
+		Version: 30,
+	})
 	stx := &protov30.SignedTopologyTransaction{
-		Transaction: innerBytes,
+		Transaction: versionedBytes,
 		Proposal:    true,
 	}
 	stxBytes, _ := proto.Marshal(stx)
@@ -262,7 +268,7 @@ func TestSignDNSProposalOp_RefusesAProposalThatIsNotTheExpectedDefinition(t *tes
 				SynchronizerID:     "global",
 				Expected:           expected,
 			})
-			require.ErrorIs(t, err, topology.ErrDNSProposalMismatch)
+			require.True(t, topology.IsDNSProposalMismatch(err), "got %v", err)
 			assert.False(t, mockClient.signCalled, "a mismatching proposal must not be signed")
 		})
 	}
@@ -283,7 +289,7 @@ func TestSignDNSProposalOp_RefusesAHashThatIsNotTheProposals(t *testing.T) {
 		SynchronizerID:     "global",
 		Expected:           testExpectedDNS(),
 	})
-	require.ErrorIs(t, err, topology.ErrDNSProposalMismatch)
+	require.True(t, topology.IsDNSProposalMismatch(err), "got %v", err)
 	assert.False(t, mockClient.signCalled)
 }
 

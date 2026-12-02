@@ -13,6 +13,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -232,10 +233,15 @@ func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *
 			m.state.onP2PPropose()
 		}
 	}
-	raw, _ := proto.Marshal(&protov30.TopologyTransaction{
+	inner, _ := proto.Marshal(&protov30.TopologyTransaction{
 		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
 		Serial:    serial,
 		Mapping:   mapping,
+	})
+	// Canton wraps the transaction in its versioned envelope.
+	raw, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: inner},
+		Version: 30,
 	})
 
 	return &protov30.SignedTopologyTransaction{
@@ -298,6 +304,7 @@ func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string)
 				Serial:                 2,
 			}, nil
 		}
+
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{testNewNamespaceFP, "fp-owner-p2"},

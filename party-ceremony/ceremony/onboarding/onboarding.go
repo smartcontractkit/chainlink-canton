@@ -210,7 +210,7 @@ var OnboardingSequence = operations.NewSequence(
 					SynchronizerID:     in.SynchronizerID,
 					Expected:           expected,
 				})
-				if errors.Is(sigErr, topology.ErrDNSProposalMismatch) {
+				if topology.IsDNSProposalMismatch(sigErr) {
 					return out, fmt.Errorf("sign-dns-proposal: %w", sigErr)
 				}
 				if sigErr != nil {
