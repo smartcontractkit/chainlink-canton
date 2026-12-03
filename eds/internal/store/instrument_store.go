@@ -140,7 +140,7 @@ func (s *InstrumentHoldingStore) ListHoldings(instrumentId splice_api_token_hold
 }
 
 func (s *InstrumentHoldingStore) onActiveContract(ctx context.Context, activeContract *apiv2.ActiveContract) error {
-	holdingViews, err := getHoldingViews(activeContract.GetCreatedEvent())
+	holdingViews, err := GetHoldingViews(activeContract.GetCreatedEvent())
 	if err != nil {
 		s.logger.Err(err).Str("contractID", activeContract.GetCreatedEvent().GetContractId()).Msg("Failed to get HoldingViews for active contract in onActiveContract handler")
 		return fmt.Errorf("failed to get HoldingViews for contract %q: %w", activeContract.GetCreatedEvent().GetContractId(), err)
@@ -169,7 +169,7 @@ func (s *InstrumentHoldingStore) onActiveContract(ctx context.Context, activeCon
 }
 
 func (s *InstrumentHoldingStore) onCreatedEvent(ctx context.Context, transaction *apiv2.Transaction, createdEvent *apiv2.CreatedEvent) error {
-	holdingViews, err := getHoldingViews(createdEvent)
+	holdingViews, err := GetHoldingViews(createdEvent)
 	if err != nil {
 		s.logger.Debug().Err(err).Str("contractID", createdEvent.GetContractId()).Msg("Failed to get HoldingViews for active contract in onCreatedEvent handler")
 		return fmt.Errorf("failed to get HoldingViews for contract %q: %w", createdEvent.GetContractId(), err)
@@ -225,7 +225,9 @@ func (s *InstrumentHoldingStore) onArchivedEvent(ctx context.Context, _ *apiv2.T
 	return nil
 }
 
-func getHoldingViews(createdEvent *apiv2.CreatedEvent) ([]splice_api_token_holding_v1.HoldingView, error) {
+// GetHoldingViews parses the Splice.Api.Token.HoldingV1.Holding interface views of a created event.
+// It returns no views when the contract does not implement the Holding interface.
+func GetHoldingViews(createdEvent *apiv2.CreatedEvent) ([]splice_api_token_holding_v1.HoldingView, error) {
 	var holdingViews []splice_api_token_holding_v1.HoldingView
 	for _, interfaceView := range createdEvent.GetInterfaceViews() {
 		// PackageId seems to be the hashed package ID, not the human-readable one.
