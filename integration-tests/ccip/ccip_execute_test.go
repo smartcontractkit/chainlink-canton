@@ -465,6 +465,8 @@ func TestCCIPExecuteE2E(t *testing.T) {
 	// Receiver vetting check: the receiver participant has all DARs vetted, so the
 	// check must pass and resolve the preferred packages.
 	t.Run("ReceiverCheck", func(t *testing.T) {
+		t.Parallel()
+
 		resp, err := edsTesthelpers.CheckReceiverVetting(t.Context(), ccipAPIClient, partyReceiver)
 		require.NoError(t, err, "receiver check request failed")
 		require.True(t, resp.Valid, "receiver check for vetted receiver failed")
@@ -483,6 +485,8 @@ func TestCCIPExecuteE2E(t *testing.T) {
 	// Receiver vetting check: a party hosted on a participant without vetted CCIP
 	// DARs must be reported as unable to receive, listing the missing packages.
 	t.Run("ReceiverCheckUnvettedReceiver", func(t *testing.T) {
+		t.Parallel()
+
 		// Unique hint: parties allocated on the long-running localnet persist across test runs.
 		partyUnvetted := testhelpers.AllocateParty(t, unvettedParticipant, "unvetted-receiver-"+uuid.NewString())
 		t.Logf("Allocated unvetted receiver party: %s", partyUnvetted)
@@ -505,6 +509,8 @@ func TestCCIPExecuteE2E(t *testing.T) {
 	// with a readable reason, without any missing packages (vetting could not be
 	// evaluated at all).
 	t.Run("ReceiverCheckUnknownReceiver", func(t *testing.T) {
+		t.Parallel()
+
 		unknownParty := "unknown-receiver::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
 		resp, err := edsTesthelpers.CheckReceiverVetting(t.Context(), ccipAPIClient, unknownParty)
 		require.NoError(t, err, "receiver check request failed")

@@ -21,6 +21,8 @@ packages:
     interfaces:
       InteractiveSubmissionServiceClient:
         config:
+          dir: ./eds/internal/mocks/
+          structname: MockInteractiveSubmissionServiceClient
           filename: "mock_InteractiveSubmissionServiceClient.go"
   google.golang.org/grpc:
     interfaces:

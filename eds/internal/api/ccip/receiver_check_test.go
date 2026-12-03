@@ -19,7 +19,6 @@ import (
 	oapiCCIP "github.com/smartcontractkit/chainlink-canton/eds/api/ccip"
 	"github.com/smartcontractkit/chainlink-canton/eds/config"
 	"github.com/smartcontractkit/chainlink-canton/eds/internal/mocks"
-	rootmocks "github.com/smartcontractkit/chainlink-canton/internal/mocks"
 )
 
 const (
@@ -28,7 +27,7 @@ const (
 	pkgRuntime    = "ccip-runtime-v2"
 )
 
-func newReceiverCheckClient(t *testing.T, mockInteractive *rootmocks.MockInteractiveSubmissionServiceClient) oapiCCIP.ClientWithResponsesInterface {
+func newReceiverCheckClient(t *testing.T, mockInteractive *mocks.MockInteractiveSubmissionServiceClient) oapiCCIP.ClientWithResponsesInterface {
 	t.Helper()
 
 	mockActiveContractStore := mocks.NewMockActiveContractStore(t)
@@ -77,7 +76,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("valid receiver", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		mockInteractive.EXPECT().GetPreferredPackages(mock.Anything, mock.Anything).Return(
@@ -103,7 +102,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("missing packages are reported per package name", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		// The combined call fails; per-package calls resolve the individual results.
@@ -132,7 +131,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("unknown receiver party is invalid", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		unknownParty := "unknown-receiver::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
@@ -164,7 +163,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+				mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 				client := newReceiverCheckClient(t, mockInteractive)
 
 				resp, err := client.PostCCIPReceiverCheckWithResponse(t.Context(), oapiCCIP.CCIPReceiverCheckRequest{Receiver: party})
@@ -177,7 +176,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("unknown package name is an EDS configuration error", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		mockInteractive.EXPECT().GetPreferredPackages(mock.Anything, mock.Anything).Return(
@@ -192,7 +191,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("transient errors are unavailable, not failed", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		mockInteractive.EXPECT().GetPreferredPackages(mock.Anything, mock.Anything).Return(
@@ -207,7 +206,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("missing receiver returns 400", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		resp, err := client.PostCCIPReceiverCheckWithResponse(t.Context(), oapiCCIP.CCIPReceiverCheckRequest{})
@@ -218,7 +217,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("results are memoized per receiver", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		client := newReceiverCheckClient(t, mockInteractive)
 
 		otherParty := "other::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
@@ -250,7 +249,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 	t.Run("cache does not grow beyond its entry limit", func(t *testing.T) {
 		t.Parallel()
 
-		mockInteractive := rootmocks.NewMockInteractiveSubmissionServiceClient(t)
+		mockInteractive := mocks.NewMockInteractiveSubmissionServiceClient(t)
 		mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 		mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
 		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, mockInteractive, config.CCIPAPIConfig{
