@@ -21,7 +21,7 @@ func DefaultConfig() *Config {
 		Server: ServerConfig{
 			MaxRequestSizeBytes: 1024 * 1024 * 10, // 10MiB
 		},
-		Node:       NodeConfig{},
+		Node:       NodeConfig{MaxGRPCRecvMsgSizeBytes: DefaultMaxGRPCRecvMsgSizeBytes},
 		Monitoring: MonitoringConfig{},
 		GlobalAPIConfig: GlobalAPIConfig{
 			MaxBatchSize: 1024,
@@ -59,10 +59,28 @@ type ServerConfig struct {
 	MaxRequestSizeBytes int64  `toml:"max_request_size_bytes" validate:"required"`
 }
 
+// DefaultMaxGRPCRecvMsgSizeBytes is the default maximum size of a single gRPC message the
+// Ledger API client accepts from the participant. The participant delivers one transaction
+// (or one active-contract entry) per message and repeats a contract's payload for every
+// representation requested (verbose create arguments, created-event blob, interface view),
+// so a transaction of size S can arrive as a message of up to ~3S. Canton's default
+// synchronizer maxRequestSize is 10MiB, hence 3 x 10MiB plus headroom.
+const DefaultMaxGRPCRecvMsgSizeBytes = 64 << 20 // 64MiB
+
 type NodeConfig struct {
 	URL        string                `toml:"url" validate:"required,url"`
 	AuthConfig authConfig.AuthConfig `toml:"auth" validate:"required"`
 	MaxRetries int                   `toml:"max_retries"`
+	// MaxGRPCRecvMsgSizeBytes is the maximum size in bytes of a single gRPC message the
+	// Ledger API client accepts from the participant. The participant delivers one
+	// transaction (or one active-contract entry) per message and repeats a contract's
+	// payload for every representation requested (verbose create arguments,
+	// created-event blob, interface view), so a transaction of size S can arrive as a
+	// message of up to ~2S. Canton's default synchronizer maxRequestSize is 10MiB, hence
+	// the 64MiB default. There is no smaller representation of a ledger element, so an
+	// update that exceeds even this limit cannot be skipped: the store fails closed with
+	// an actionable error instead.
+	MaxGRPCRecvMsgSizeBytes int `toml:"max_grpc_recv_msg_size_bytes" validate:"required,min=4194304"`
 }
 
 // Global API
