@@ -70,6 +70,39 @@ type CCIPPerPartyRouterFactoryResponse struct {
 	RawInstanceAddress externalRef0.RawInstanceAddress `json:"rawInstanceAddress"`
 }
 
+// CCIPReceiverCheckRequest defines model for CCIPReceiverCheckRequest.
+type CCIPReceiverCheckRequest struct {
+	// Receiver The unique identifier of a party.
+	//
+	// Example: some-party::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce
+	Receiver externalRef0.PartyId `json:"receiver"`
+}
+
+// CCIPReceiverCheckResponse The result of the receiver check. `valid` is false if the receiver's hosting
+// participants have not vetted all required packages, or if the receiver party
+// could not be resolved at all.
+type CCIPReceiverCheckResponse struct {
+	// MissingPackages The required package names that the receiver's hosting participants have
+	// not vetted. Empty when valid is true.
+	//
+	//
+	// Example: ["ccip-core-v2","ccip-runtime-v2"]
+	MissingPackages *[]string `json:"missingPackages,omitempty"`
+
+	// Packages The resolved preferred packages (highest version vetted by all of the
+	// receiver's hosting participants) for each required package name that
+	// could be resolved. Also partially populated when valid is false.
+	Packages *[]PackageReference `json:"packages,omitempty"`
+
+	// Reason Human-readable explanation of why the check failed. Unset when valid is true.
+	//
+	// Example: receiver party is missing required packages: ccip-core-v2, ccip-runtime-v2
+	Reason *string `json:"reason,omitempty"`
+
+	// Valid Whether the receiver can interact with all required packages.
+	Valid bool `json:"valid"`
+}
+
 // CCIPSendRequest defines model for CCIPSendRequest.
 type CCIPSendRequest struct {
 	// Message A message to be sent from Canton.
@@ -138,11 +171,27 @@ type LookupTokenPoolResponse struct {
 	RawInstanceAddress externalRef0.RawInstanceAddress `json:"rawInstanceAddress"`
 }
 
+// PackageReference A resolved package reference, identified by package name and version.
+type PackageReference struct {
+	// Name The package name.
+	//
+	// Example: ccip-core-v2
+	Name string `json:"name"`
+
+	// Version The package version.
+	//
+	// Example: 2.1.0
+	Version string `json:"version"`
+}
+
 // PostPerPartyRouterFactoryJSONRequestBody defines body for PostPerPartyRouterFactory for application/json ContentType.
 type PostPerPartyRouterFactoryJSONRequestBody = CCIPPerPartyRouterFactoryRequest
 
 // PostCCIPExecuteJSONRequestBody defines body for PostCCIPExecute for application/json ContentType.
 type PostCCIPExecuteJSONRequestBody = CCIPExecuteRequest
+
+// PostCCIPReceiverCheckJSONRequestBody defines body for PostCCIPReceiverCheck for application/json ContentType.
+type PostCCIPReceiverCheckJSONRequestBody = CCIPReceiverCheckRequest
 
 // PostCCIPSendJSONRequestBody defines body for PostCCIPSend for application/json ContentType.
 type PostCCIPSendJSONRequestBody = CCIPSendRequest
@@ -250,6 +299,28 @@ type ClientInterface interface {
 	// Get the explicit disclosures for executing a CCIP message on Canton.
 	PostCCIPExecute(ctx context.Context, body PostCCIPExecuteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostCCIPReceiverCheckWithBody performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Best-effort check that a message receiver's hosting participants have vetted the
+	// package names required to interact with CCIP.
+	//
+	// Returns 404 if the EDS operator has not configured the receiver check
+	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+	// when the check ran but the receiver cannot interact with the required packages.
+	PostCCIPReceiverCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostCCIPReceiverCheck performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Best-effort check that a message receiver's hosting participants have vetted the
+	// package names required to interact with CCIP.
+	//
+	// Returns 404 if the EDS operator has not configured the receiver check
+	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+	// when the check ran but the receiver cannot interact with the required packages.
+	PostCCIPReceiverCheck(ctx context.Context, body PostCCIPReceiverCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostCCIPSendWithBody performs a POST /ccip/v1/global/message/send (the `PostCCIPSend` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -340,6 +411,48 @@ func (c *Client) PostCCIPExecuteWithBody(ctx context.Context, contentType string
 // Get the explicit disclosures for executing a CCIP message on Canton.
 func (c *Client) PostCCIPExecute(ctx context.Context, body PostCCIPExecuteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostCCIPExecuteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostCCIPReceiverCheckWithBody performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
+// with any type of body and a specified content type.
+//
+// Best-effort check that a message receiver's hosting participants have vetted the
+// package names required to interact with CCIP.
+//
+// Returns 404 if the EDS operator has not configured the receiver check
+// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+// when the check ran but the receiver cannot interact with the required packages.
+func (c *Client) PostCCIPReceiverCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostCCIPReceiverCheckRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostCCIPReceiverCheck performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Best-effort check that a message receiver's hosting participants have vetted the
+// package names required to interact with CCIP.
+//
+// Returns 404 if the EDS operator has not configured the receiver check
+// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+// when the check ran but the receiver cannot interact with the required packages.
+func (c *Client) PostCCIPReceiverCheck(ctx context.Context, body PostCCIPReceiverCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostCCIPReceiverCheckRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -514,6 +627,46 @@ func NewPostCCIPExecuteRequestWithBody(server string, contentType string, body i
 	return req, nil
 }
 
+// NewPostCCIPReceiverCheckRequest calls the generic PostCCIPReceiverCheck builder with application/json body
+func NewPostCCIPReceiverCheckRequest(server string, body PostCCIPReceiverCheckJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostCCIPReceiverCheckRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostCCIPReceiverCheckRequestWithBody constructs an http.Request for the PostCCIPReceiverCheck method, with any body, and a specified content type
+func NewPostCCIPReceiverCheckRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/ccip/v1/global/message/receiverCheck")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostCCIPSendRequest calls the generic PostCCIPSend builder with application/json body
 func NewPostCCIPSendRequest(server string, body PostCCIPSendJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -659,6 +812,30 @@ type ClientWithResponsesInterface interface {
 	//
 	// Get the explicit disclosures for executing a CCIP message on Canton.
 	PostCCIPExecuteWithResponse(ctx context.Context, body PostCCIPExecuteJSONRequestBody, reqEditors ...RequestEditorFn) (*PostCCIPExecuteResponse, error)
+
+	// PostCCIPReceiverCheckWithBodyWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Best-effort check that a message receiver's hosting participants have vetted the
+	// package names required to interact with CCIP.
+	//
+	// Returns 404 if the EDS operator has not configured the receiver check
+	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+	// when the check ran but the receiver cannot interact with the required packages.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	PostCCIPReceiverCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostCCIPReceiverCheckResponse, error)
+
+	// PostCCIPReceiverCheckWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Best-effort check that a message receiver's hosting participants have vetted the
+	// package names required to interact with CCIP.
+	//
+	// Returns 404 if the EDS operator has not configured the receiver check
+	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+	// when the check ran but the receiver cannot interact with the required packages.
+	PostCCIPReceiverCheckWithResponse(ctx context.Context, body PostCCIPReceiverCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*PostCCIPReceiverCheckResponse, error)
 
 	// PostCCIPSendWithBodyWithResponse performs a POST /ccip/v1/global/message/send (the `PostCCIPSend` operationId) request,
 	// with any type of body and a specified content type.
@@ -871,6 +1048,68 @@ func (r PostCCIPExecuteResponse) ContentType() string {
 	return ""
 }
 
+type PostCCIPReceiverCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CCIPReceiverCheckResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *externalRef0.N400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *externalRef0.N404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *externalRef0.N500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostCCIPReceiverCheckResponse) GetJSON200() *CCIPReceiverCheckResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostCCIPReceiverCheckResponse) GetJSON400() *externalRef0.N400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostCCIPReceiverCheckResponse) GetJSON404() *externalRef0.N404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostCCIPReceiverCheckResponse) GetJSON500() *externalRef0.N500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostCCIPReceiverCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostCCIPReceiverCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostCCIPReceiverCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostCCIPReceiverCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostCCIPSendResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1060,6 +1299,42 @@ func (c *ClientWithResponses) PostCCIPExecuteWithResponse(ctx context.Context, b
 	return ParsePostCCIPExecuteResponse(rsp)
 }
 
+// PostCCIPReceiverCheckWithBodyWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
+// with any type of body and a specified content type.
+//
+// Best-effort check that a message receiver's hosting participants have vetted the
+// package names required to interact with CCIP.
+//
+// Returns 404 if the EDS operator has not configured the receiver check
+// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+// when the check ran but the receiver cannot interact with the required packages.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PostCCIPReceiverCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostCCIPReceiverCheckResponse, error) {
+	rsp, err := c.PostCCIPReceiverCheckWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostCCIPReceiverCheckResponse(rsp)
+}
+
+// PostCCIPReceiverCheckWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Best-effort check that a message receiver's hosting participants have vetted the
+// package names required to interact with CCIP.
+//
+// Returns 404 if the EDS operator has not configured the receiver check
+// (treated by clients as "not implemented"). Returns 200 with `valid: false`
+// when the check ran but the receiver cannot interact with the required packages.
+func (c *ClientWithResponses) PostCCIPReceiverCheckWithResponse(ctx context.Context, body PostCCIPReceiverCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*PostCCIPReceiverCheckResponse, error) {
+	rsp, err := c.PostCCIPReceiverCheck(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostCCIPReceiverCheckResponse(rsp)
+}
+
 // PostCCIPSendWithBodyWithResponse performs a POST /ccip/v1/global/message/send (the `PostCCIPSend` operationId) request,
 // with any type of body and a specified content type.
 //
@@ -1243,6 +1518,53 @@ func ParsePostCCIPExecuteResponse(rsp *http.Response) (*PostCCIPExecuteResponse,
 	return response, nil
 }
 
+// ParsePostCCIPReceiverCheckResponse parses an HTTP response from a PostCCIPReceiverCheckWithResponse call
+func ParsePostCCIPReceiverCheckResponse(rsp *http.Response) (*PostCCIPReceiverCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostCCIPReceiverCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CCIPReceiverCheckResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest externalRef0.N400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest externalRef0.N404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest externalRef0.N500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostCCIPSendResponse parses an HTTP response from a PostCCIPSendWithResponse call
 func ParsePostCCIPSendResponse(rsp *http.Response) (*PostCCIPSendResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -1349,6 +1671,9 @@ type ServerInterface interface {
 	// (POST /ccip/v1/global/message/execute)
 	PostCCIPExecute(c *gin.Context)
 
+	// (POST /ccip/v1/global/message/receiverCheck)
+	PostCCIPReceiverCheck(c *gin.Context)
+
 	// (POST /ccip/v1/global/message/send)
 	PostCCIPSend(c *gin.Context)
 
@@ -1416,6 +1741,19 @@ func (siw *ServerInterfaceWrapper) PostCCIPExecute(c *gin.Context) {
 	siw.Handler.PostCCIPExecute(c)
 }
 
+// PostCCIPReceiverCheck operation middleware
+func (siw *ServerInterfaceWrapper) PostCCIPReceiverCheck(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PostCCIPReceiverCheck(c)
+}
+
 // PostCCIPSend operation middleware
 func (siw *ServerInterfaceWrapper) PostCCIPSend(c *gin.Context) {
 
@@ -1472,6 +1810,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/ccip/v1/global/PerPartyRouter/factory", wrapper.PostPerPartyRouterFactory)
 	router.GET(options.BaseURL+"/ccip/v1/global/TokenAdminRegistry/token/:instrumentId", wrapper.GetTokenAdminRegistryToken)
 	router.GET(options.BaseURL+"/ccip/v1/global/tokenSenderReceiver", wrapper.GetTokenSenderReceiver)
+	router.POST(options.BaseURL+"/ccip/v1/global/message/receiverCheck", wrapper.PostCCIPReceiverCheck)
 	router.POST(options.BaseURL+"/ccip/v1/global/message/send", wrapper.PostCCIPSend)
 	router.POST(options.BaseURL+"/ccip/v1/global/message/execute", wrapper.PostCCIPExecute)
 }

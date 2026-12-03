@@ -22,6 +22,33 @@ The Global Canton CCIP API provides endpoints for users to query explicit disclo
 
 This API is only run by Chainlink Labs, and is made available for all users.
 
+#### Receiver Check
+
+> Endpoint: `POST /ccip/v1/global/message/receiverCheck`
+
+This endpoint performs a best-effort check that a message receiver's hosting participants have
+vetted the package names required to interact with CCIP. Transporter and other senders can call
+it before sending a message/token transfer to Canton, to warn users when the receiver would be
+unable to execute the message (potentially sticking funds).
+
+The check resolves the preferred packages for the configured required package names
+(see `[ccip_api.receiver_check]` in the EDS config) against the receiver party via the
+`InteractiveSubmissionService.GetPreferredPackages` Ledger API. Results are memoized
+(default 5 minutes), as the check actively reaches out to the EDS node's participant.
+
+The response contains:
+
+- `valid`: whether the receiver can interact with all required packages
+- `packages`: the resolved preferred packages (name + version) for each required package name
+  that could be resolved; partially populated when `valid` is false
+- `missingPackages`: the required package names the receiver's hosting participants have not vetted
+- `reason`: a human-readable explanation when `valid` is false
+
+**Note**: This endpoint is optional. If the EDS operator has not configured the receiver check,
+the endpoint returns `404`, which clients should treat as "not implemented" (non-blocking).
+Similarly, `500` responses mean the check could not be performed (e.g. the EDS node's
+participant is unreachable), not that the check failed.
+
 #### PerPartyRouterFactory
 
 > Endpoint: `POST /ccip/v1/global/perPartyRouter/factory`
