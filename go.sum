@@ -1281,10 +1281,10 @@ github.com/smartcontractkit/chainlink-testing-framework/seth v1.52.0 h1:kZsB1b09
 github.com/smartcontractkit/chainlink-testing-framework/seth v1.52.0/go.mod h1:WLoTz0Hw3OF2lzrvysvUyluOjx7RNoOxcBxLIN/zU4c=
 github.com/smartcontractkit/chainlink-testing-framework/wasp v1.53.0 h1:Rko/32VBSd46XBUJoSpuWJKTOOaNYm+8VRorDiENoCI=
 github.com/smartcontractkit/chainlink-testing-framework/wasp v1.53.0/go.mod h1:YEXSf+gWyc8sy+yl9B5mDApeikcguQDlCZQ/TpnixxU=
-github.com/smartcontractkit/chainlink-ton v1.0.5-0.20260923220748-d8bac63fa0a7 h1:yowRLvwBwoP6NdIayZkhV+PANKICcDnJ1RzLpascXVM=
-github.com/smartcontractkit/chainlink-ton v1.0.5-0.20260923220748-d8bac63fa0a7/go.mod h1:5yva4vSH6JLmdY2C55XXibIlYzlvKOPHjrFfZn5p5J4=
-github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20260923220748-d8bac63fa0a7 h1:YBzxhLu99i4ZWcptUMXotrpbVopBQYonSV/Xy3RRGuU=
-github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20260923220748-d8bac63fa0a7/go.mod h1:b1RlsMpnirpBjDqZYRvZqD9NVwDuhRkWsX/+lrijkdU=
+github.com/smartcontractkit/chainlink-ton v1.0.5-0.20261120202417-3280f4ab1c6c h1:XnG99/w0ArTBLkhV3K5PmhyFD3FuCgBV2c3ckD6gOHU=
+github.com/smartcontractkit/chainlink-ton v1.0.5-0.20261120202417-3280f4ab1c6c/go.mod h1:E9jnHY8OGGuP7qAnfqO/QwMFV6jvXDSuvpuV1BwCGSQ=
+github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20261120202417-3280f4ab1c6c h1:XPRvygqPf43NbQg+mDdV6S06wK3+tev6V5NBPbTI6E8=
+github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20261120202417-3280f4ab1c6c/go.mod h1:LqIobJEAnhSle/zgwK6AYvu9hoyrRKPqW7aWiNmL6I0=
 github.com/smartcontractkit/chainlink-tron/relayer v0.0.11-0.20261013132128-58831cfe6302 h1:P9n78iQkXTWnbpyYDCI/MZ7is+s/b/Z+o0NG/rSyBPU=
 github.com/smartcontractkit/chainlink-tron/relayer v0.0.11-0.20261013132128-58831cfe6302/go.mod h1:u6jCOdMYI7QEZHMqh/Kt5zslk7xvieSlhSzbUUIGZEs=
 github.com/smartcontractkit/chainlink/deployment v0.0.0-20260126202327-6be9a05f0caf h1:RwcX15kHKfCGK0rTxrDhyVE7nAnCpRzGM4hW6ZezqIM=
@@ -1299,8 +1299,8 @@ github.com/smartcontractkit/grpc-proxy v0.0.0-20240830132753-a7e17fec5ab7 h1:12i
 github.com/smartcontractkit/grpc-proxy v0.0.0-20240830132753-a7e17fec5ab7/go.mod h1:FX7/bVdoep147QQhsOPkYsPEXhGZjeYx6lBSaSXtZOA=
 github.com/smartcontractkit/libocr v0.0.0-20260810200708-618b5bf7f342 h1:pEcgcjTGA83MzpqbTbyIg9AJrOs62s77SooDdJGIg9w=
 github.com/smartcontractkit/libocr v0.0.0-20260810200708-618b5bf7f342/go.mod h1:5JPtsRwjugpyfsdEALC4RopfvohqK/G+3DHaR8uv+Bc=
-github.com/smartcontractkit/mcms v0.56.2 h1:d5b4rr81Jja0cUe8zhW1kywmoBeU+di6TQFLs5UYInA=
-github.com/smartcontractkit/mcms v0.56.2/go.mod h1:k8GwG2uZL77VkanNTrYMJ8GEKQwLEW6UcIA22sOGrjE=
+github.com/smartcontractkit/mcms v0.56.3 h1:NlFfE3XPIQiG+PiWec/YpdTtBmqyJfJsfd5r7mt82CM=
+github.com/smartcontractkit/mcms v0.56.3/go.mod h1:OxB4DMv8fzMUUmhtBGwkpY+w2rmvVhxrVUaIC4weHHE=
 github.com/smartcontractkit/wsrpc v0.8.5-0.20250502134807-c57d3d995945 h1:zxcODLrFytOKmAd8ty8S/XK6WcIEJEgRBaL7sY/7l4Y=
 github.com/smartcontractkit/wsrpc v0.8.5-0.20250502134807-c57d3d995945/go.mod h1:m3pdp17i4bD50XgktkzWetcV5yaLsi7Gunbv4ZgN6qg=
 github.com/sony/gobreaker/v2 v2.4.0 h1:g2KJRW1Ubty3+ZOcSEUN7K+REQJdN6yo6XvaML+jptg=
