@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.3.0...eds/v1.4.0) (2026-12-04)
+
+
+### Features
+
+* Add Global Token Sender Receiver contract ([#1235](https://github.com/smartcontractkit/chainlink-canton/issues/1235)) ([a66a3e2](https://github.com/smartcontractkit/chainlink-canton/commit/a66a3e29320943ded68a15d3564e9659efcabfb7))
+
+
+### Bug Fixes
+
+* **eds:** Bound EDS metrics cardinality ([#1310](https://github.com/smartcontractkit/chainlink-canton/issues/1310)) ([6c3491f](https://github.com/smartcontractkit/chainlink-canton/commit/6c3491f258be5c282c60af886ef34ff63cb26bce))
+* **eds:** Filter locked LnR TP holdings ([#1312](https://github.com/smartcontractkit/chainlink-canton/issues/1312)) ([d982f35](https://github.com/smartcontractkit/chainlink-canton/commit/d982f3551b2bda54839c85c8c76b0eb24e33a126))
+
 ## [1.3.0](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.2.1...eds/v1.3.0) (2026-11-17)
 
 
