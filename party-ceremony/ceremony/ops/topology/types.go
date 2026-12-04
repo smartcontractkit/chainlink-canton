@@ -150,6 +150,9 @@ type SignDNSProposalInput struct {
 	ProposalHashSHA256 string `json:"proposal_hash_sha256"`
 	DNSTxB64           string `json:"dns_tx_b64"`
 	SynchronizerID     string `json:"synchronizer_id"`
+	// Expected is required. It is left out of the cache key so signatures
+	// already collected by an in-flight ceremony stay valid.
+	Expected *ExpectedDNS `json:"-"`
 }
 
 // SignDNSProposalOutput is the output of [SignDNSProposalOp].
