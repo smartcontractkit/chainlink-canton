@@ -31,13 +31,13 @@ require (
 	github.com/smartcontractkit/chainlink-canton/registry-kit v0.0.0-20261118105929-997473c6bd3c
 	github.com/smartcontractkit/chainlink-ccip/chains/evm v0.0.0-20261118202929-c7b9800ee1e6
 	github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261118202929-c7b9800ee1e6
-	github.com/smartcontractkit/chainlink-ccv v0.23.1-0.20261125210421-303b6d18e114
+	github.com/smartcontractkit/chainlink-ccv v0.24.0
 	github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-303b6d18e114
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261117180805-a2fb88ff3710
 	github.com/smartcontractkit/chainlink-deployments-framework v0.129.1
 	github.com/smartcontractkit/freeport v0.1.3-0.20250828155247-add56fa28aad
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
-	github.com/smartcontractkit/mcms v0.56.2
+	github.com/smartcontractkit/mcms v0.56.3
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
 )
@@ -249,10 +249,11 @@ require (
 	github.com/pelletier/go-toml v1.9.5 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pierrec/lz4/v4 v4.1.27 // indirect
-	github.com/pion/dtls/v3 v3.1.4 // indirect
+	github.com/pion/dtls/v3 v3.1.14 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/stun/v3 v3.1.5 // indirect
 	github.com/pion/transport/v4 v4.0.2 // indirect
+	github.com/pion/transport/v5 v5.0.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20260916203055-22a1a467d9f0 // indirect
 	github.com/pressly/goose/v3 v3.27.0 // indirect
@@ -298,8 +299,8 @@ require (
 	github.com/smartcontractkit/chainlink-sui v0.0.0-20260630144638-b69f16bdddd8 // indirect
 	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.3 // indirect
 	github.com/smartcontractkit/chainlink-testing-framework/seth v1.52.0 // indirect
-	github.com/smartcontractkit/chainlink-ton v1.0.5-0.20260923220748-d8bac63fa0a7 // indirect
-	github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20260923220748-d8bac63fa0a7 // indirect
+	github.com/smartcontractkit/chainlink-ton v1.0.5-0.20261120202417-3280f4ab1c6c // indirect
+	github.com/smartcontractkit/chainlink-ton/cciplib v0.1.1-0.20261120202417-3280f4ab1c6c // indirect
 	github.com/smartcontractkit/chainlink-tron/relayer v0.0.11-0.20261013132128-58831cfe6302 // indirect
 	github.com/smartcontractkit/grpc-proxy v0.0.0-20240830132753-a7e17fec5ab7 // indirect
 	github.com/smartcontractkit/libocr v0.0.0-20260810200708-618b5bf7f342 // indirect

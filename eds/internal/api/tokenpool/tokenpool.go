@@ -231,6 +231,7 @@ func (s *Server) lockReleaseTokenPoolSend(
 		// Logging as a warning but otherwise continuing - this should not happen during normal operation.
 		s.logger.Warn().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("no holdings found for lock release token pool during send")
 	}
+	holdings = s.filterLockedHoldings(holdings)
 	tokenPoolHoldings := make([]splice_api_token_metadata_v1.AnyValue, len(holdings))
 	disclosedHoldings := make([]oapiCommon.DisclosedContract, len(holdings))
 	for i, holding := range holdings {
@@ -540,6 +541,14 @@ func (s *Server) lockReleaseTokenPoolExecute(
 	}
 
 	holdings, ok := s.instrumentHoldingStore.GetHolding(cfg.Owner, lockReleaseTokenPool.InstrumentId)
+	if ok {
+		holdings = s.filterLockedHoldings(holdings)
+		if len(holdings) == 0 {
+			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("no unlocked holdings found for lock release token pool (store)")
+			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "no unlocked holdings found for lock release token pool"})
+			return
+		}
+	}
 
 	var (
 		inputHoldingCids  []types.CONTRACT_ID
@@ -562,7 +571,7 @@ func (s *Server) lockReleaseTokenPoolExecute(
 		disclosedHoldings, err = bridgeDisclosedHoldings(cfg.disclosureFactory, cfg.Owner, lockReleaseTokenPool.InstrumentId)
 		if err != nil || len(disclosedHoldings) == 0 {
 			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Err(err).Msg("no holdings found for lock release token pool (store + bridge API)")
-			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "internal server error"})
+			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "no holdings found for lock release token pool"})
 			return
 		}
 		inputHoldingCids = make([]types.CONTRACT_ID, len(disclosedHoldings))
@@ -863,6 +872,31 @@ func (s *Server) RegisterDiscoveredPool(ctx context.Context, poolConfig config.T
 	s.logger.Info().Stringer("address", poolConfig.InstanceAddress).Str("type", string(poolConfig.Type)).Msg("dynamically registered discovered token pool")
 
 	return nil
+}
+
+// filterLockedHoldings inspects the HoldingV1 interface view of each holding and drops the ones
+// carrying a lock, leaving only unlocked holdings. Locked holdings (e.g. a LockedAmulet created by
+// a pending, unaccepted two-step transfer) must never be handed to the pool as transfer inputs or
+// disclosed as spendable holdings: the token rejects them, which would stall every release for the
+// pool until the lock is gone. Holdings without a parseable HoldingV1 interface view cannot be
+// inspected and are excluded as well.
+func (s *Server) filterLockedHoldings(holdings []*apiv2.ActiveContract) []*apiv2.ActiveContract {
+	unlocked := make([]*apiv2.ActiveContract, 0, len(holdings))
+	for _, holding := range holdings {
+		contractId := holding.GetCreatedEvent().GetContractId()
+		holdingViews, err := store.GetHoldingViews(holding.GetCreatedEvent())
+		if err != nil || len(holdingViews) == 0 {
+			s.logger.Warn().Str("contractId", contractId).Err(err).Msg("failed to inspect HoldingV1 view of holding; excluding it from pool holdings")
+			continue
+		}
+		if holdingViews[0].Lock != nil {
+			s.logger.Debug().Str("contractId", contractId).Msg("holding is locked; excluding it from pool holdings")
+			continue
+		}
+		unlocked = append(unlocked, holding)
+	}
+
+	return unlocked
 }
 
 // bridgeDisclosedHoldings fetches the owner's disclosed holdings via the
