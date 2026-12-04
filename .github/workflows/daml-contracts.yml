@@ -55,16 +55,35 @@ jobs:
         uses: ./.github/actions/install-dpm
       - name: Compile contracts
         run: make compile-contracts
-      - name: Check if dev DARs are up to date
+      - name: Check if DARs are up to date
         run: |
           set -euo pipefail
-          if ! git diff --quiet HEAD -- contracts/dars/current/; then
-              echo "Dev DARs under \`contracts/dars/current/\` are out of date. Run \`make compile-contracts\` and commit only those files (do not rewrite \`contracts/dars/v1_0_0/\`)." >> $GITHUB_STEP_SUMMARY
-              git diff --name-only -- contracts/dars/current/ | while read -r n ; do
-                  echo "- $n" >> $GITHUB_STEP_SUMMARY
-              done
+          dirs=(contracts/dars/dev contracts/dars/released)
+          for d in "${dirs[@]}"; do
+            if [ ! -d "$d" ]; then
+              echo "### DAR drift check is misconfigured!" >> $GITHUB_STEP_SUMMARY
+              echo "Expected directory \`$d\` does not exist. Update the drift-check paths in this workflow to match the output of \`make compile-contracts\`." >> $GITHUB_STEP_SUMMARY
               exit 1
+            fi
+          done
+          drift="$(git status --porcelain -- "${dirs[@]}")"
+          if [ -n "$drift" ]; then
+            echo "### DARs are out of date!" >> $GITHUB_STEP_SUMMARY
+            echo "The DARs under \`contracts/dars/dev/\` and \`contracts/dars/released/\` (for versions built from the current source) do not match \`make compile-contracts\`." >> $GITHUB_STEP_SUMMARY
+            echo "Do not rewrite \`contracts/dars/legacy/\` in normal PRs." >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "#### To fix:" >> $GITHUB_STEP_SUMMARY
+            echo '```bash' >> $GITHUB_STEP_SUMMARY
+            echo 'make compile-contracts' >> $GITHUB_STEP_SUMMARY
+            echo 'git add contracts/dars/dev contracts/dars/released' >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            echo "#### Drifted files:" >> $GITHUB_STEP_SUMMARY
+            echo '```text' >> $GITHUB_STEP_SUMMARY
+            echo "$drift" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            exit 1
           fi
+          echo "### DARs are up-to-date" >> $GITHUB_STEP_SUMMARY
 
   generate-bindings:
     name: Generate Bindings
@@ -82,25 +101,30 @@ jobs:
       - name: Verify dev bindings are up-to-date
         run: |
           set -euo pipefail
-          if ! git diff --quiet HEAD -- bindings/generated/latest/; then
+          dir=contracts/bindings/generated
+          if [ ! -d "$dir" ]; then
+            echo "### Bindings drift check is misconfigured!" >> $GITHUB_STEP_SUMMARY
+            echo "Expected directory \`$dir\` does not exist. Update the drift-check path in this workflow to match the output of \`make generate-bindings\`." >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+          drift="$(git status --porcelain -- "$dir")"
+          if [ -n "$drift" ]; then
             echo "### Dev bindings are out of date!" >> $GITHUB_STEP_SUMMARY
-            echo "The bindings under \`bindings/generated/latest/\` do not match \`make generate-bindings\`." >> $GITHUB_STEP_SUMMARY
-            echo "Do not rewrite legacy \`bindings/generated/v1_0_0/\` in normal PRs. New releases freeze DARs only (\`make freeze-release\`, label \`release-artifacts\`)." >> $GITHUB_STEP_SUMMARY
+            echo "The bindings under \`contracts/bindings/generated/\` do not match \`make generate-bindings\`." >> $GITHUB_STEP_SUMMARY
+            echo "New releases freeze DARs only (\`make freeze-release\`, label \`release-artifacts\`)." >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "#### To fix:" >> $GITHUB_STEP_SUMMARY
             echo '```bash' >> $GITHUB_STEP_SUMMARY
             echo 'make generate-bindings' >> $GITHUB_STEP_SUMMARY
-            echo 'git add bindings/generated/latest/' >> $GITHUB_STEP_SUMMARY
+            echo 'git add contracts/bindings/generated/' >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
             echo "#### Drifted files:" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
-            git diff --name-only -- bindings/generated/latest/ >> $GITHUB_STEP_SUMMARY
+            echo "$drift" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
-            git diff -- bindings/generated/latest/
             exit 1
-          else
-            echo "### Dev bindings are up-to-date" >> $GITHUB_STEP_SUMMARY
           fi
+          echo "### Dev bindings are up-to-date" >> $GITHUB_STEP_SUMMARY
 
   generate-bindings-js:
     name: Generate JS Bindings
@@ -120,7 +144,14 @@ jobs:
       - name: Verify JS bindings are up-to-date
         run: |
           set -euo pipefail
-          if ! git diff --quiet HEAD -- contracts/bindings/damljs/; then
+          dir=contracts/bindings/damljs
+          if [ ! -d "$dir" ]; then
+            echo "### JS bindings drift check is misconfigured!" >> $GITHUB_STEP_SUMMARY
+            echo "Expected directory \`$dir\` does not exist. Update the drift-check path in this workflow to match the output of \`make generate-bindings-js\`." >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+          drift="$(git status --porcelain -- "$dir")"
+          if [ -n "$drift" ]; then
             echo "### JS bindings are out of date!" >> $GITHUB_STEP_SUMMARY
             echo "The bindings under \`contracts/bindings/damljs/\` do not match \`make generate-bindings-js\`." >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
@@ -131,13 +162,11 @@ jobs:
             echo '```' >> $GITHUB_STEP_SUMMARY
             echo "#### Drifted files:" >> $GITHUB_STEP_SUMMARY
             echo '```text' >> $GITHUB_STEP_SUMMARY
-            git diff --name-only -- contracts/bindings/damljs/ >> $GITHUB_STEP_SUMMARY
+            echo "$drift" >> $GITHUB_STEP_SUMMARY
             echo '```' >> $GITHUB_STEP_SUMMARY
-            git diff -- contracts/bindings/damljs/
             exit 1
-          else
-            echo "### JS bindings are up-to-date" >> $GITHUB_STEP_SUMMARY
           fi
+          echo "### JS bindings are up-to-date" >> $GITHUB_STEP_SUMMARY
 
   test-contracts:
     name: Test Contracts

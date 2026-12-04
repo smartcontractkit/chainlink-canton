@@ -222,6 +222,11 @@ var Versions map[Package][]string = map[Package][]string{
 	CCIPUserV1:                      append(ReleasedVersions[CCIPUserV1], DevVersion),
 	CCIPGlobalTokenSenderReceiverV1: append(ReleasedVersions[CCIPGlobalTokenSenderReceiverV1], DevVersion),
 
+	// Frozen v1 registry packages: released DARs only, no dev version.
+	CCIPRegistryBurnMintTokenPool:    ReleasedVersions[CCIPRegistryBurnMintTokenPool],
+	CCIPRegistryLockReleaseTokenPool: ReleasedVersions[CCIPRegistryLockReleaseTokenPool],
+	CCIPRegistryRateLimiter:          ReleasedVersions[CCIPRegistryRateLimiter],
+
 	CCIPRegistryBurnMintTokenPoolV2:    append(ReleasedVersions[CCIPRegistryBurnMintTokenPoolV2], DevVersion),
 	CCIPRegistryLockReleaseTokenPoolV2: append(ReleasedVersions[CCIPRegistryLockReleaseTokenPoolV2], DevVersion),
 	CCIPRegistryRateLimiterV2:          append(ReleasedVersions[CCIPRegistryRateLimiterV2], DevVersion),
