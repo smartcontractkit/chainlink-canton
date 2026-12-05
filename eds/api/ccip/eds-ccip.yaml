@@ -2,7 +2,7 @@ openapi: 3.0.0
 info:
   title: CCIP Explicit Disclosure API
   description: Provides access to explicit disclosures required to send/execute CCIP messages from/to Canton.
-  version: 1.1.0
+  version: 1.2.0
 
 paths:
   /ccip/v1/global/PerPartyRouter/factory:
@@ -77,6 +77,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GlobalTokenSenderReceiverResponse'
+        '400':
+          $ref: '../common/eds-common.yaml#/components/responses/400'
+        '404':
+          $ref: '../common/eds-common.yaml#/components/responses/404'
+        '500':
+          $ref: '../common/eds-common.yaml#/components/responses/500'
+
+  /ccip/v1/global/message/receiverCheck:
+    post:
+      operationId: postCCIPReceiverCheck
+      tags:
+        - general
+      description: |
+        Best-effort check that a message receiver's hosting participants have vetted the
+        package names required to interact with CCIP.
+
+        Returns 404 if the EDS operator has not configured the receiver check
+        (treated by clients as "not implemented"). Returns 200 with `valid: false`
+        when the check ran but the receiver cannot interact with the required packages.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CCIPReceiverCheckRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CCIPReceiverCheckResponse'
         '400':
           $ref: '../common/eds-common.yaml#/components/responses/400'
         '404':
@@ -202,6 +234,65 @@ components:
       properties:
         rawInstanceAddress:
           $ref: "../common/eds-common.yaml#/components/schemas/RawInstanceAddress"
+
+    CCIPReceiverCheckRequest:
+      type: object
+      required:
+        - receiver
+      properties:
+        receiver:
+          $ref: "../common/eds-common.yaml#/components/schemas/PartyId"
+
+    PackageReference:
+      type: object
+      description: A resolved package reference, identified by package name and version.
+      required:
+        - name
+        - version
+      properties:
+        name:
+          type: string
+          description: The package name.
+          example: "ccip-core-v2"
+        version:
+          type: string
+          description: The package version.
+          example: "2.1.0"
+
+    CCIPReceiverCheckResponse:
+      type: object
+      description: |
+        The result of the receiver check. `valid` is false if the receiver's hosting
+        participants have not vetted all required packages, or if the receiver party
+        could not be resolved at all.
+      required:
+        - valid
+      properties:
+        valid:
+          type: boolean
+          description: Whether the receiver can interact with all required packages.
+        packages:
+          type: array
+          description: |
+            The resolved preferred packages (highest version vetted by all of the
+            receiver's hosting participants) for each required package name that
+            could be resolved. Also partially populated when valid is false.
+          items:
+            $ref: '#/components/schemas/PackageReference'
+        missingPackages:
+          type: array
+          description: |
+            The required package names that the receiver's hosting participants have
+            not vetted. Empty when valid is true.
+          items:
+            type: string
+          example:
+            - "ccip-core-v2"
+            - "ccip-runtime-v2"
+        reason:
+          type: string
+          description: Human-readable explanation of why the check failed. Unset when valid is true.
+          example: "receiver party is missing required packages: ccip-core-v2, ccip-runtime-v2"
 
     CCIPSendRequest:
       type: object

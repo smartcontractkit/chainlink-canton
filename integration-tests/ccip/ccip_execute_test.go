@@ -120,10 +120,14 @@ func GenerateVerifierResults(encodedMessage []byte, privateKeys []*ecdsa.Private
 func TestCCIPExecuteE2E(t *testing.T) {
 	t.Parallel()
 
-	env := testhelpers.NewTestEnvironment(t, testhelpers.WithNumberOfParticipants(2))
+	// Three participants: the CCIP participant, the receiver participant, and an
+	// additional participant that intentionally has no CCIP DARs vetted, so the
+	// receiver vetting check can be validated against an unable receiver.
+	env := testhelpers.NewTestEnvironment(t, testhelpers.WithNumberOfParticipants(3))
 
 	ccipParticipant := env.Chain.Participants[0]
 	receiverParticipant := env.Chain.Participants[1]
+	unvettedParticipant := env.Chain.Participants[2]
 
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
@@ -424,6 +428,13 @@ func TestCCIPExecuteE2E(t *testing.T) {
 					InstanceAddress: globalTokenSenderReceiverAddress.InstanceAddress(),
 				},
 				CcipOwner: partyCCIP,
+				ReceiverCheck: &config.ReceiverCheckConfig{
+					RequiredPackageNames: []string{
+						string(contracts.CCIPCoreV2),
+						string(contracts.CCIPRuntimeV2),
+						string(contracts.CCIPReceiverV2),
+					},
+				},
 			},
 			CCVAPIConfig: config.CCVAPIConfig{
 				Enabled: true,
@@ -450,6 +461,64 @@ func TestCCIPExecuteE2E(t *testing.T) {
 	require.NoError(t, err, "Failed to create CCIP API client")
 	ccvAPIClient, err := oapiCCV.NewClientWithResponses(fmt.Sprintf("http://localhost:%d", edsPort))
 	require.NoError(t, err, "Failed to create CCV API client")
+
+	// Receiver vetting check: the receiver participant has all DARs vetted, so the
+	// check must pass and resolve the preferred packages.
+	t.Run("ReceiverCheck", func(t *testing.T) {
+		t.Parallel()
+
+		resp, err := edsTesthelpers.CheckReceiverVetting(t.Context(), ccipAPIClient, partyReceiver)
+		require.NoError(t, err, "receiver check request failed")
+		require.True(t, resp.Valid, "receiver check for vetted receiver failed")
+
+		require.NotNil(t, resp.Packages)
+		resolvedNames := map[string]string{}
+		for _, pkg := range *resp.Packages {
+			resolvedNames[pkg.Name] = pkg.Version
+		}
+		for _, name := range []string{string(contracts.CCIPCoreV2), string(contracts.CCIPRuntimeV2), string(contracts.CCIPReceiverV2)} {
+			require.Contains(t, resolvedNames, name)
+			require.NotEmpty(t, resolvedNames[name], "package %s resolved without version", name)
+		}
+	})
+
+	// Receiver vetting check: a party hosted on a participant without vetted CCIP
+	// DARs must be reported as unable to receive, listing the missing packages.
+	t.Run("ReceiverCheckUnvettedReceiver", func(t *testing.T) {
+		t.Parallel()
+
+		// Unique hint: parties allocated on the long-running localnet persist across test runs.
+		partyUnvetted := testhelpers.AllocateParty(t, unvettedParticipant, "unvetted-receiver-"+uuid.NewString())
+		t.Logf("Allocated unvetted receiver party: %s", partyUnvetted)
+
+		resp, err := edsTesthelpers.CheckReceiverVetting(t.Context(), ccipAPIClient, partyUnvetted)
+		require.NoError(t, err, "receiver check request failed")
+		require.False(t, resp.Valid, "receiver check for unvetted receiver unexpectedly passed")
+		require.NotNil(t, resp.Reason)
+		require.Contains(t, *resp.Reason, "is missing required packages")
+
+		require.NotNil(t, resp.MissingPackages)
+		require.ElementsMatch(t, []string{
+			string(contracts.CCIPCoreV2),
+			string(contracts.CCIPRuntimeV2),
+			string(contracts.CCIPReceiverV2),
+		}, *resp.MissingPackages)
+	})
+
+	// Receiver vetting check: an unknown party is reported as unable to receive
+	// with a readable reason, without any missing packages (vetting could not be
+	// evaluated at all).
+	t.Run("ReceiverCheckUnknownReceiver", func(t *testing.T) {
+		t.Parallel()
+
+		unknownParty := "unknown-receiver::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
+		resp, err := edsTesthelpers.CheckReceiverVetting(t.Context(), ccipAPIClient, unknownParty)
+		require.NoError(t, err, "receiver check request failed")
+		require.False(t, resp.Valid)
+		require.Nil(t, resp.MissingPackages)
+		require.NotNil(t, resp.Reason)
+		require.Contains(t, *resp.Reason, "could not be resolved")
+	})
 
 	// Create PerPartyRouter for receiver
 	perPartyRouterFactoryDisclosure, err := edsTesthelpers.GetPerPartyRouterFactoryDisclosure(t.Context(), ccipAPIClient, partyReceiver)

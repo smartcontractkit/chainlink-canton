@@ -54,6 +54,12 @@ chain_selector = "8706591216959472610"
   [ccip_api.global_token_sender_receiver]
     instance_address = "0x3f5d1a269dd84ee9a1a0575de5b3c4f7e6d2a1904ddcba8e9fd54f4b6b0a7c2e"
     party_id = "participant1-localparty-1::1220028a5709a1b1a0e7a393a701ef0a5746e6a5c25b7b29d27ffcf8f1043b6bbbe2"
+  # Optional: enables the receiver vetting check endpoint. When unset, the
+  # endpoint returns 404 and clients treat the check as not implemented.
+  [ccip_api.receiver_check]
+    required_package_names = ["ccip-core-v2", "ccip-runtime-v2", "ccip-user-v1"]
+    # synchronizer_id = "global-domain::1220..." # optional: restrict the check to a single synchronizer
+    result_cache_ttl = '5m'
   [ccip_api.fee_tokens."CC"]
     token_id = "Amulet"
     admin = "participant1-localparty-1::1220028a5709a1b1a0e7a393a701ef0a5746e6a5c25b7b29d27ffcf8f1043b6bbbe2"
