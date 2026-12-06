@@ -8,7 +8,9 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony/ops/keys"
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/client"
+	"github.com/smartcontractkit/chainlink-canton/party-ceremony/internal/helpers"
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
@@ -42,6 +44,18 @@ var ProposeNamespaceDelegationOp = operations.NewOperation(
 
 		ctx := b.GetContext()
 
+		// The key and namespace come from the shared reports, so bind them to
+		// this node before it fully authorizes anything.
+		pid, err := deps.Client.GetParticipantUID(ctx)
+		if err != nil {
+			return ProposeNSDOutput{}, fmt.Errorf("fetching participant UID: %w", err)
+		}
+		if in.ParticipantID != pid {
+			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
+				fmt.Errorf("propose-nsd: step belongs to %s, connected to %s", in.ParticipantID, pid),
+			)
+		}
+
 		keyBytes, err := base64.StdEncoding.DecodeString(in.SigningKeyB64)
 		if err != nil {
 			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
@@ -53,6 +67,25 @@ var ProposeNamespaceDelegationOp = operations.NewOperation(
 			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
 				fmt.Errorf("unmarshalling signing key proto: %w", err),
 			)
+		}
+
+		// Only a self-signed root delegation: the namespace must be the key's own.
+		fingerprint, err := helpers.GetPublicKeyFingerprint(pk.GetPublicKey())
+		if err != nil {
+			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
+				fmt.Errorf("computing signing key fingerprint: %w", err),
+			)
+		}
+		if fingerprint != in.Namespace {
+			return ProposeNSDOutput{}, operations.NewUnrecoverableError(
+				fmt.Errorf("propose-nsd: namespace %s is not the key's own fingerprint %s", in.Namespace, fingerprint),
+			)
+		}
+		// Also covers a delegation someone else already published for this
+		// key: "already exists" below must not count as this node's own.
+		if err := keys.VerifyLocalKey(ctx, deps.Client, "", fingerprint,
+			cryptov30.SigningKeyUsage_SIGNING_KEY_USAGE_NAMESPACE); err != nil {
+			return ProposeNSDOutput{}, operations.NewUnrecoverableError(fmt.Errorf("propose-nsd: %w", err))
 		}
 
 		// Build NamespaceDelegation mapping with CanSignAllMappings restriction.

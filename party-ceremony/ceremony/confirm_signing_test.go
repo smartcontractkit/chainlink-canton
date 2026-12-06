@@ -66,6 +66,10 @@ func (m *signTestClient) RegisterKmsSigningKey(context.Context, string, string, 
 func (m *signTestClient) LookupKmsSigningKey(context.Context, string, []cryptov30.SigningKeyUsage) (*cryptov30.SigningPublicKey, error) {
 	return nil, errNotImplemented
 }
+
+func (m *signTestClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
 func (m *signTestClient) GetNamespaceFingerprint(context.Context, string, string, []string) (string, error) {
 	return "", nil
 }

@@ -241,6 +241,30 @@ func (c *GRPCCantonClient) LookupKmsSigningKey(
 	return nil, fmt.Errorf("no registered KMS signing key %q found in vault", kmsKeyID)
 }
 
+func (c *GRPCCantonClient) HasSigningKey(ctx context.Context, fingerprint string, usage cryptov30.SigningKeyUsage) (bool, error) {
+	vaultResp, err := c.vault.ListMyKeys(ctx, &cryptoadminv30.ListMyKeysRequest{
+		Filters: &cryptoadminv30.ListKeysFilters{
+			Fingerprint: fingerprint,
+			Usage:       []cryptov30.SigningKeyUsage{usage},
+		},
+	})
+	if err != nil {
+		return false, fmt.Errorf("ListMyKeys: %w", err)
+	}
+
+	for _, km := range vaultResp.GetPrivateKeysMetadata() {
+		spk := km.GetPublicKeyWithName().GetPublicKey().GetSigningPublicKey()
+		if spk == nil {
+			continue
+		}
+		if fp, fpErr := helpers.GetPublicKeyFingerprint(spk.GetPublicKey()); fpErr == nil && fp == fingerprint {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 func (c *GRPCCantonClient) GetNamespaceFingerprint(ctx context.Context, keyName string, synchronizerID string, knownOwners []string) (string, error) {
 	// Step 1: find ALL keys named keyName in the vault.
 	vaultResp, err := c.vault.ListMyKeys(ctx, &cryptoadminv30.ListMyKeysRequest{

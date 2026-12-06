@@ -98,12 +98,16 @@ var KickSequence = operations.NewSequence(
 			return out, fmt.Errorf("fetching runner participant UID: %w", err)
 		}
 		if len(currentState.PartySigningKeysB64) > 0 && slices.Contains(currentState.P2PParticipantUIDs, runnerUID) {
-			_, err = operations.ExecuteOperation(b, keys.ResolveProtocolSigningKeyOp, deps, keys.ResolveProtocolSigningKeyInput{
+			resolved, err := operations.ExecuteOperation(b, keys.ResolveProtocolSigningKeyOp, deps, keys.ResolveProtocolSigningKeyInput{
 				ParticipantID:       runnerUID,
 				KnownSigningKeysB64: currentState.PartySigningKeysB64,
 			})
 			if err != nil {
 				return out, fmt.Errorf("resolve-local-protocol-signing-key: %w", err)
+			}
+			// A cached report for this node may not have been written by it.
+			if vErr := resolved.Output.VerifyLocal(ctx, deps.Client); vErr != nil {
+				return out, fmt.Errorf("resolve-local-protocol-signing-key: %w", vErr)
 			}
 		}
 

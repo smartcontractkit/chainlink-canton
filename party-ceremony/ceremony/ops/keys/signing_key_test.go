@@ -66,6 +66,10 @@ func (m *kmsVaultMockClient) LookupKmsSigningKey(_ context.Context, kmsKeyID str
 	return key, nil
 }
 
+func (m *kmsVaultMockClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
+
 func (m *kmsVaultMockClient) GetNamespaceFingerprint(context.Context, string, string, []string) (string, error) {
 	return "", errors.New("not implemented")
 }

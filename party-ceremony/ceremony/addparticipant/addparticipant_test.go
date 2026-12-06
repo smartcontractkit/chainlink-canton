@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -128,6 +129,9 @@ func (s *mockState) p2pSubmitted() bool {
 type mockCantonClient struct {
 	participantID string
 	state         *mockState
+	// nsdAuthorizeErr fails NamespaceDelegation Authorize calls on this client.
+	nsdAuthorizeErr   error
+	nsdAuthorizeCalls int
 }
 
 func (m *mockCantonClient) GetParticipantUID(_ context.Context) (string, error) {
@@ -171,6 +175,10 @@ func (m *mockCantonClient) LookupKmsSigningKey(_ context.Context, kmsKeyID strin
 	}, nil
 }
 
+func (m *mockCantonClient) HasSigningKey(context.Context, string, cryptov30.SigningKeyUsage) (bool, error) {
+	return true, nil
+}
+
 func (m *mockCantonClient) GetNamespaceFingerprint(_ context.Context, keyName string, _ string, _ []string) (string, error) {
 	raw := sha256.Sum256([]byte(m.participantID + ":" + keyName))
 	return fmt.Sprintf("1220%x", raw[:8]), nil
@@ -181,6 +189,12 @@ func (m *mockCantonClient) GetNamespaceKeyName(_ context.Context, _ string, _ []
 }
 
 func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *protov30.TopologyMapping, _ string, _ bool, _ ...string) (*protov30.SignedTopologyTransaction, error) {
+	if mapping.GetNamespaceDelegation() != nil {
+		m.nsdAuthorizeCalls++
+		if m.nsdAuthorizeErr != nil {
+			return nil, m.nsdAuthorizeErr
+		}
+	}
 	if dns := mapping.GetDecentralizedNamespaceDefinition(); dns != nil && m.state != nil {
 		m.state.onDNSProposed(dns)
 	}
@@ -676,4 +690,30 @@ func TestSignAddDNSProposalOp_ParticipantMismatch(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "participant ID mismatch")
+}
+
+// TestAddParticipantSequence_OnlyTheNewParticipantProposesNSD checks that an
+// NSD failure on the new participant's node stops its run, and that an
+// existing member resuming before the NSD is visible waits instead of
+// authorizing the delegation itself.
+func TestAddParticipantSequence_OnlyTheNewParticipantProposesNSD(t *testing.T) {
+	t.Parallel()
+	sharedReporter := operations.NewMemoryReporter()
+	state := &mockState{}
+	newBundle := func() operations.Bundle {
+		return operations.NewBundle(t.Context, logger.Nop(), sharedReporter)
+	}
+	input := baseInput()
+
+	newClient := &mockCantonClient{participantID: testNewUID, state: state, nsdAuthorizeErr: errors.New("authorize failed")}
+	_, err := operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
+		ceremony.CantonDeps{Client: newClient, Logger: logger.Nop()}, input)
+	require.ErrorContains(t, err, "propose-nsd")
+	require.NotErrorIs(t, err, addparticipant.ErrThresholdNotMet, "the new participant's own NSD failure is an error, not pending")
+
+	member := &mockCantonClient{participantID: "p1", state: state}
+	_, err = operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
+		ceremony.CantonDeps{Client: member, Logger: logger.Nop()}, input)
+	require.ErrorIs(t, err, addparticipant.ErrThresholdNotMet)
+	assert.Zero(t, member.nsdAuthorizeCalls, "an existing member never authorizes the new participant's NSD")
 }

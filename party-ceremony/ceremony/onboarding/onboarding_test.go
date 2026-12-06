@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,8 @@ import (
 type mockCantonClient struct {
 	participantID    string
 	kmsRegistrations *int
+	// missingKeys are fingerprints the vault reports it does not hold.
+	missingKeys []string
 }
 
 func (m *mockCantonClient) GetParticipantUID(_ context.Context) (string, error) {
@@ -66,6 +69,10 @@ func (m *mockCantonClient) LookupKmsSigningKey(_ context.Context, kmsKeyID strin
 		PublicKey: raw[:],
 		KeySpec:   cryptov30.SigningKeySpec_SIGNING_KEY_SPEC_EC_CURVE25519,
 	}, nil
+}
+
+func (m *mockCantonClient) HasSigningKey(_ context.Context, fingerprint string, _ cryptov30.SigningKeyUsage) (bool, error) {
+	return !slices.Contains(m.missingKeys, fingerprint), nil
 }
 
 func (m *mockCantonClient) GetNamespaceFingerprint(_ context.Context, keyName string, _ string, _ []string) (string, error) {
@@ -452,3 +459,33 @@ func TestCreateMemberKeyOp_KMSRequiresBothKeys(t *testing.T) {
 }
 
 // ── Mock Canton client ───────────────────────────────────────────────────────
+
+// TestOnboardingSequence_RefusesAPlantedKeyReportForTheRunner seeds the shared
+// reports with a key report for p1 that names a key p1's vault does not hold,
+// as a peer editing the reports could. p1's resume must stop instead of
+// publishing a delegation or signing with that key in its seat.
+func TestOnboardingSequence_RefusesAPlantedKeyReportForTheRunner(t *testing.T) {
+	t.Parallel()
+
+	input := multiActorInput()
+	planted := keys.CreateMemberKeyOutput{
+		ParticipantID:        "p1",
+		ParticipantUID:       "p1",
+		NamespaceFingerprint: "1220attackernamespace",
+		DamlKeyFingerprint:   "1220attackerdaml",
+	}
+	sharedReporter := operations.NewMemoryReporter()
+	require.NoError(t, sharedReporter.AddReport(operations.NewReport[any, any](
+		keys.CreateMemberKeyOp.Def(),
+		keys.CreateMemberKeyInput{NamespaceName: input.NamespaceName, KmsVaultName: input.KmsVaultName, ParticipantID: "p1"},
+		planted,
+		nil,
+	)))
+
+	p1 := ceremony.CantonDeps{
+		Client: &mockCantonClient{participantID: "p1", missingKeys: []string{planted.NamespaceFingerprint, planted.DamlKeyFingerprint}},
+		Logger: logger.Nop(),
+	}
+	_, err := operations.ExecuteSequence(operations.NewBundle(t.Context, logger.Nop(), sharedReporter), onboarding.OnboardingSequence, p1, input)
+	require.ErrorIs(t, err, keys.ErrForeignKey)
+}
