@@ -29,7 +29,7 @@ var (
 
 const (
 	PackageName = "ccip-user-v1"
-	PackageID   = "39fb8a306071ebd66c3b3c622faaac280c468f1a769789733f9a189894f81269"
+	PackageID   = "4705ff3def4153f507110b92f11856362c26696c2733058e1a6a88e49d10ae4a"
 	SDKVersion  = "3.4.11"
 )
 
@@ -88,9 +88,10 @@ func argsToMap(args any) map[string]any {
 
 // ICCIPReceiverView is a Record type
 type ICCIPReceiverView struct {
-	CcipOwner              types.PARTY                       `json:"ccipOwner"`
-	RequiredCCVs           []chainlinkapi.RawInstanceAddress `json:"requiredCCVs"`
-	ReceiverFinalityConfig ccipcodec.FinalityConfig          `json:"receiverFinalityConfig"`
+	CcipOwner              types.PARTY                                `json:"ccipOwner"`
+	RequiredCCVs           []chainlinkapi.RawInstanceAddress          `json:"requiredCCVs"`
+	ReceiverFinalityConfig ccipcodec.FinalityConfig                   `json:"receiverFinalityConfig"`
+	Context                splice_api_token_metadata_v1.ChoiceContext `json:"context"`
 }
 
 // ToMap converts ICCIPReceiverView to a map for DAML arguments
@@ -108,6 +109,8 @@ func (t ICCIPReceiverView) ToMap() map[string]any {
 	}()
 
 	m["receiverFinalityConfig"] = model.NestedToDAMLValue(t.ReceiverFinalityConfig)
+
+	m["context"] = model.NestedToDAMLValue(t.Context)
 
 	return m
 }
@@ -136,7 +139,7 @@ func (t *ICCIPReceiverView) UnmarshalHex(data string) error {
 
 // ICCIPReceiverExecute is a Record type
 type ICCIPReceiverExecute struct {
-	ReceiverParty  types.PARTY                                `json:"receiverParty"`
+	Caller         types.PARTY                                `json:"caller"`
 	RouterCid      types.CONTRACT_ID                          `json:"routerCid"`
 	EncodedMessage types.TEXT                                 `json:"encodedMessage"`
 	TokenTransfer  *ReceiverTokenTransferInput                `json:"tokenTransfer" hex:"optional"`
@@ -148,7 +151,7 @@ type ICCIPReceiverExecute struct {
 func (t ICCIPReceiverExecute) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["receiverParty"] = t.ReceiverParty.ToMap()
+	m["caller"] = t.Caller.ToMap()
 
 	m["routerCid"] = model.NestedToDAMLValue(t.RouterCid)
 
@@ -203,7 +206,7 @@ func (t *ICCIPReceiverExecute) UnmarshalHex(data string) error {
 
 // ICCIPReceiverGetRequiredCCVs is a Record type
 type ICCIPReceiverGetRequiredCCVs struct {
-	ReceiverParty  types.PARTY                                `json:"receiverParty"`
+	Caller         types.PARTY                                `json:"caller"`
 	RouterCid      types.CONTRACT_ID                          `json:"routerCid"`
 	EncodedMessage types.TEXT                                 `json:"encodedMessage"`
 	TokenPoolCid   *types.CONTRACT_ID                         `json:"tokenPoolCid" hex:"optional"`
@@ -214,7 +217,7 @@ type ICCIPReceiverGetRequiredCCVs struct {
 func (t ICCIPReceiverGetRequiredCCVs) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["receiverParty"] = t.ReceiverParty.ToMap()
+	m["caller"] = t.Caller.ToMap()
 
 	m["routerCid"] = model.NestedToDAMLValue(t.RouterCid)
 
@@ -261,7 +264,8 @@ func (t *ICCIPReceiverGetRequiredCCVs) UnmarshalHex(data string) error {
 
 // ICCIPSenderView is a Record type
 type ICCIPSenderView struct {
-	CcipOwner types.PARTY `json:"ccipOwner"`
+	CcipOwner types.PARTY                                `json:"ccipOwner"`
+	Context   splice_api_token_metadata_v1.ChoiceContext `json:"context"`
 }
 
 // ToMap converts ICCIPSenderView to a map for DAML arguments
@@ -269,6 +273,8 @@ func (t ICCIPSenderView) ToMap() map[string]any {
 	m := make(map[string]any)
 
 	m["ccipOwner"] = t.CcipOwner.ToMap()
+
+	m["context"] = model.NestedToDAMLValue(t.Context)
 
 	return m
 }
@@ -297,7 +303,7 @@ func (t *ICCIPSenderView) UnmarshalHex(data string) error {
 
 // ICCIPSenderGetFee is a Record type
 type ICCIPSenderGetFee struct {
-	SenderParty              types.PARTY                                `json:"senderParty"`
+	Caller                   types.PARTY                                `json:"caller"`
 	DestinationChainSelector types.NUMERIC                              `json:"destinationChainSelector"`
 	Message                  clientapi.Canton2AnyMessage                `json:"message"`
 	RouterCid                types.CONTRACT_ID                          `json:"routerCid"`
@@ -311,7 +317,7 @@ type ICCIPSenderGetFee struct {
 func (t ICCIPSenderGetFee) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["senderParty"] = t.SenderParty.ToMap()
+	m["caller"] = t.Caller.ToMap()
 
 	m["destinationChainSelector"] = t.DestinationChainSelector
 
@@ -380,7 +386,7 @@ func (t *ICCIPSenderGetFee) UnmarshalHex(data string) error {
 
 // ICCIPSenderGetRequiredCCVs is a Record type
 type ICCIPSenderGetRequiredCCVs struct {
-	SenderParty              types.PARTY                                `json:"senderParty"`
+	Caller                   types.PARTY                                `json:"caller"`
 	DestinationChainSelector types.NUMERIC                              `json:"destinationChainSelector"`
 	Message                  clientapi.Canton2AnyMessage                `json:"message"`
 	RouterCid                types.CONTRACT_ID                          `json:"routerCid"`
@@ -392,7 +398,7 @@ type ICCIPSenderGetRequiredCCVs struct {
 func (t ICCIPSenderGetRequiredCCVs) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["senderParty"] = t.SenderParty.ToMap()
+	m["caller"] = t.Caller.ToMap()
 
 	m["destinationChainSelector"] = t.DestinationChainSelector
 
@@ -441,7 +447,7 @@ func (t *ICCIPSenderGetRequiredCCVs) UnmarshalHex(data string) error {
 
 // ICCIPSenderSend is a Record type
 type ICCIPSenderSend struct {
-	SenderParty              types.PARTY                                `json:"senderParty"`
+	Caller                   types.PARTY                                `json:"caller"`
 	DestinationChainSelector types.NUMERIC                              `json:"destinationChainSelector"`
 	Message                  clientapi.Canton2AnyMessage                `json:"message"`
 	RouterCid                types.CONTRACT_ID                          `json:"routerCid"`
@@ -456,7 +462,7 @@ type ICCIPSenderSend struct {
 func (t ICCIPSenderSend) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["senderParty"] = t.SenderParty.ToMap()
+	m["caller"] = t.Caller.ToMap()
 
 	m["destinationChainSelector"] = t.DestinationChainSelector
 
@@ -804,8 +810,9 @@ func (t *SenderFeeTokenInput) UnmarshalHex(data string) error {
 
 // SenderGetFeeResult is a Record type
 type SenderGetFeeResult struct {
-	FeeResult clientapi.GetFeeResult          `json:"feeResult"`
-	PoolQuote *extensionapi.TokenPoolFeeQuote `json:"poolQuote" hex:"optional"`
+	FeeResult clientapi.GetFeeResult                     `json:"feeResult"`
+	PoolQuote *extensionapi.TokenPoolFeeQuote            `json:"poolQuote" hex:"optional"`
+	Context   splice_api_token_metadata_v1.ChoiceContext `json:"context"`
 }
 
 // ToMap converts SenderGetFeeResult to a map for DAML arguments
@@ -825,6 +832,8 @@ func (t SenderGetFeeResult) ToMap() map[string]any {
 			"value": nil,
 		}
 	}
+
+	m["context"] = model.NestedToDAMLValue(t.Context)
 
 	return m
 }

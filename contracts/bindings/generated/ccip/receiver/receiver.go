@@ -28,7 +28,7 @@ var (
 
 const (
 	PackageName = "ccip-receiver-v2"
-	PackageID   = "50fea7db236a6e384a9e0caedf409b98bf94308f1815dc98d931437dffeb65f0"
+	PackageID   = "d20f896347e1b2679a35ae92f86520e7d04005464f5b2516a2e0bfc67b965f34"
 	SDKVersion  = "3.4.11"
 )
 
