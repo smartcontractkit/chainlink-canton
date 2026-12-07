@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
 	"google.golang.org/protobuf/proto"
@@ -127,8 +129,13 @@ func buildTestDNSTx(t *testing.T) string {
 		Mapping:   mapping,
 	}
 	innerBytes, _ := proto.Marshal(innerTx)
+	// Canton wraps the transaction in its versioned envelope.
+	versionedBytes, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: innerBytes},
+		Version: 30,
+	})
 	stx := &protov30.SignedTopologyTransaction{
-		Transaction: innerBytes,
+		Transaction: versionedBytes,
 		Proposal:    true,
 	}
 	stxBytes, _ := proto.Marshal(stx)
@@ -137,11 +144,21 @@ func buildTestDNSTx(t *testing.T) string {
 	return txB64
 }
 
+// txHash matches the hex hash the create-proposal operations record.
 func txHash(txB64 string) string {
 	raw, _ := base64.StdEncoding.DecodeString(txB64)
-	h := sha256.Sum256(raw)
 
-	return base64.StdEncoding.EncodeToString(h[:])
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+// testExpectedDNS is the definition buildTestDNSTx encodes.
+func testExpectedDNS() *topology.ExpectedDNS {
+	return &topology.ExpectedDNS{
+		Namespace: "test-ns",
+		Owners:    []string{"fp-b", "fp-a"},
+		Threshold: 2,
+		Serial:    1,
+	}
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -163,6 +180,7 @@ func TestSignDNSProposalOp_ConfirmRejected(t *testing.T) {
 		ProposalHashSHA256: txHash(txB64),
 		DNSTxB64:           txB64,
 		SynchronizerID:     "global",
+		Expected:           testExpectedDNS(),
 	}
 
 	_, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, input)
@@ -188,6 +206,7 @@ func TestSignDNSProposalOp_ConfirmAccepted(t *testing.T) {
 		ProposalHashSHA256: txHash(txB64),
 		DNSTxB64:           txB64,
 		SynchronizerID:     "global",
+		Expected:           testExpectedDNS(),
 	}
 
 	out, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, input)
@@ -213,9 +232,81 @@ func TestSignDNSProposalOp_NilConfirmerSkipsPrompt(t *testing.T) {
 		ProposalHashSHA256: txHash(txB64),
 		DNSTxB64:           txB64,
 		SynchronizerID:     "global",
+		Expected:           testExpectedDNS(),
 	}
 
 	_, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, input)
 	require.NoError(t, err)
 	assert.True(t, mockClient.signCalled)
+}
+
+func TestSignDNSProposalOp_RefusesAProposalThatIsNotTheExpectedDefinition(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]func(*topology.ExpectedDNS){
+		"lower threshold":  func(e *topology.ExpectedDNS) { e.Threshold = 3 },
+		"different owners": func(e *topology.ExpectedDNS) { e.Owners = []string{"fp-a", "fp-c"} },
+		"missing owner":    func(e *topology.ExpectedDNS) { e.Owners = []string{"fp-a"} },
+		"other namespace":  func(e *topology.ExpectedDNS) { e.Namespace = "other-ns" },
+		"different serial": func(e *topology.ExpectedDNS) { e.Serial = 2 },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			txB64 := buildTestDNSTx(t)
+			expected := testExpectedDNS()
+			change(expected)
+			mockClient := &signTestClient{participantID: "p1"}
+			deps := ceremony.CantonDeps{Client: mockClient, Logger: logger.Nop()}
+			bundle := operations.NewBundle(t.Context, logger.Nop(), operations.NewMemoryReporter())
+
+			_, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
+				ParticipantID:      "p1",
+				ProposalHashSHA256: txHash(txB64),
+				DNSTxB64:           txB64,
+				SynchronizerID:     "global",
+				Expected:           expected,
+			})
+			require.True(t, topology.IsDNSProposalMismatch(err), "got %v", err)
+			assert.False(t, mockClient.signCalled, "a mismatching proposal must not be signed")
+		})
+	}
+}
+
+func TestSignDNSProposalOp_RefusesAHashThatIsNotTheProposals(t *testing.T) {
+	t.Parallel()
+
+	txB64 := buildTestDNSTx(t)
+	mockClient := &signTestClient{participantID: "p1"}
+	deps := ceremony.CantonDeps{Client: mockClient, Logger: logger.Nop()}
+	bundle := operations.NewBundle(t.Context, logger.Nop(), operations.NewMemoryReporter())
+
+	_, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
+		ParticipantID:      "p1",
+		ProposalHashSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("other"))),
+		DNSTxB64:           txB64,
+		SynchronizerID:     "global",
+		Expected:           testExpectedDNS(),
+	})
+	require.True(t, topology.IsDNSProposalMismatch(err), "got %v", err)
+	assert.False(t, mockClient.signCalled)
+}
+
+func TestSignDNSProposalOp_RequiresTheExpectedDefinition(t *testing.T) {
+	t.Parallel()
+
+	txB64 := buildTestDNSTx(t)
+	mockClient := &signTestClient{participantID: "p1"}
+	deps := ceremony.CantonDeps{Client: mockClient, Logger: logger.Nop()}
+	bundle := operations.NewBundle(t.Context, logger.Nop(), operations.NewMemoryReporter())
+
+	_, err := operations.ExecuteOperation(bundle, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
+		ParticipantID:      "p1",
+		ProposalHashSHA256: txHash(txB64),
+		DNSTxB64:           txB64,
+		SynchronizerID:     "global",
+	})
+	require.ErrorContains(t, err, "expected definition is required")
+	assert.False(t, mockClient.signCalled)
 }

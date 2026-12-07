@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 
 	"github.com/smartcontractkit/chainlink-canton/party-ceremony/ceremony"
 )
@@ -37,7 +38,7 @@ func buildDNSTransactionB64(t *testing.T, ns string, threshold int32, owners []s
 	require.NoError(t, err)
 
 	stx := &protov30.SignedTopologyTransaction{
-		Transaction: innerBytes,
+		Transaction: versioned(t, innerBytes),
 		Proposal:    true,
 	}
 	stxBytes, err := proto.Marshal(stx)
@@ -78,7 +79,7 @@ func buildP2PTransactionB64(t *testing.T, party string, threshold uint32, partic
 	require.NoError(t, err)
 
 	stx := &protov30.SignedTopologyTransaction{
-		Transaction: innerBytes,
+		Transaction: versioned(t, innerBytes),
 		Proposal:    true,
 	}
 	stxBytes, err := proto.Marshal(stx)
@@ -140,4 +141,35 @@ func TestSummarizeTopologyTx_CorruptProto(t *testing.T) {
 	_, err := ceremony.SummarizeTopologyTx(corruptB64, "", "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unmarshal")
+}
+
+// versioned wraps a serialised TopologyTransaction in Canton's versioned
+// envelope, as a participant does.
+func versioned(t *testing.T, innerBytes []byte) []byte {
+	t.Helper()
+
+	b, err := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: innerBytes},
+		Version: 30,
+	})
+	require.NoError(t, err)
+
+	return b
+}
+
+func TestSummarizeTopologyTx_UnwrappedTransactionIsUnknown(t *testing.T) {
+	t.Parallel()
+
+	innerBytes, err := proto.Marshal(&protov30.TopologyTransaction{
+		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
+		Serial:    1,
+	})
+	require.NoError(t, err)
+	stxBytes, err := proto.Marshal(&protov30.SignedTopologyTransaction{Transaction: innerBytes})
+	require.NoError(t, err)
+
+	detail, err := ceremony.SummarizeTopologyTx(base64.StdEncoding.EncodeToString(stxBytes), "", "")
+	require.NoError(t, err)
+	assert.Equal(t, "unknown (inner decode failed)", detail.MappingType)
+	assert.Empty(t, detail.Operation)
 }

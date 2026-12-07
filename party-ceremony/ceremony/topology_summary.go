@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -29,9 +30,15 @@ func SummarizeTopologyTx(txB64, proposalHash, signerIdentity string) (TopologySi
 		SignerIdentity:     signerIdentity,
 	}
 
-	// The Transaction field is a serialised TopologyTransaction.
+	// The Transaction field is a serialised TopologyTransaction inside Canton's
+	// versioned envelope.
+	var versioned versionv1.UntypedVersionedMessage
+	if err := proto.Unmarshal(stx.GetTransaction(), &versioned); err != nil || len(versioned.GetData()) == 0 {
+		detail.MappingType = "unknown (inner decode failed)"
+		return detail, nil //nolint:nilerr // partial result is acceptable
+	}
 	var ttx protov30.TopologyTransaction
-	if err := proto.Unmarshal(stx.GetTransaction(), &ttx); err != nil {
+	if err := proto.Unmarshal(versioned.GetData(), &ttx); err != nil {
 		// If inner decoding fails, return what we have with a generic mapping type.
 		detail.MappingType = "unknown (inner decode failed)"
 		return detail, nil //nolint:nilerr // partial result is acceptable
