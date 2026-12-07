@@ -24,6 +24,9 @@ var Deploy = contract.NewDeploy(contract.DeployParams[globalbindings.GlobalToken
 		if template.CcipOwner == "" {
 			return errors.New("ccip owner cannot be empty")
 		}
+		if template.Owner == "" {
+			return errors.New("owner cannot be empty")
+		}
 
 		return nil
 	},

@@ -56,6 +56,8 @@ var DeployGlobalTokenSenderReceiverFromFactory = operations.NewSequence(
 			Contract: globaltokensenderreceiver.GlobalTokenSenderReceiver{
 				InstanceId:             types.TEXT(instanceID),
 				CcipOwner:              ccipOwnerParty,
+				Owner:                  ccipOwnerParty,
+				Observers:              nil,
 				RequiredCCVs:           nil,
 				OptionalCCVs:           nil,
 				ReceiverFinalityConfig: ccipcodec.FinalityConfig{WaitForFinality: &types.UNIT{}},

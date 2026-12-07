@@ -1,6 +1,6 @@
 -- | Global, Chainlink-operated orchestrator for CCIP token transfers.
 --
--- One contract (signatory ccipOwner) is used for all DA Registry token
+-- One contract that can be used for all DA Registry token
 -- transfers in both directions; users exercise its choices with
 -- `caller` = their own party, driving their per-party PerPartyRouter.
 -- No per-user orchestrator contract is required.
@@ -14,8 +14,8 @@
 --
 -- The orchestration bodies mirror CCIPSender / CCIPReceiver (which are to be
 -- deprecated), with the orchestrator's owner party replaced by the per-call
--- `caller` (receiver side: `receiverParty`). This package intentionally does
--- not depend on the sender/receiver packages.
+-- `caller`.
+-- This package intentionally does not depend on the sender/receiver packages.
 module CCIP.GlobalTokenSenderReceiver where
 
 import DA.Action (foldlA)
@@ -82,6 +82,8 @@ template GlobalTokenSenderReceiver
     with
         instanceId : Text
         ccipOwner : Party
+        owner : Party
+        observers : [Party]
         -- Receiver-side policy, baked in at deployment. Inert for token-only
         -- transfers: the token pool decides CCV and finality requirements.
         -- The fields remain because the router's PrepareExecute expects them;
@@ -92,7 +94,8 @@ template GlobalTokenSenderReceiver
         optionalThreshold : Int
         receiverFinalityConfig : CCIP.CodecV2.FinalityConfig.FinalityConfig
     where
-        signatory ccipOwner
+        signatory owner
+        observer observers
         ensure
             Chainlink.InstanceAddress.assertValidInstanceId instanceId
             && unique requiredCCVs

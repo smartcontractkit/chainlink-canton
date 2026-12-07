@@ -40,7 +40,7 @@ var (
 
 const (
 	PackageName = "ccip-factory-v2"
-	PackageID   = "59a0a3f68dbe67503c7b9e626d2999cb38a61cb18ba022028a3dd4d04ba6ee0e"
+	PackageID   = "cb7481d68f4a9ed3f248c8042be5c5588ebbab199d59215b46a8d1858a362e25"
 	SDKVersion  = "3.4.11"
 )
 
@@ -1139,6 +1139,7 @@ func (t *DeployGlobalTokenSenderReceiver) UnmarshalHex(data string) error {
 // DeployGlobalTokenSenderReceiverParams is a Record type
 type DeployGlobalTokenSenderReceiverParams struct {
 	InstanceId             types.TEXT                        `json:"instanceId"`
+	Observers              []types.PARTY                     `json:"observers"`
 	RequiredCCVs           []chainlinkapi.RawInstanceAddress `json:"requiredCCVs"`
 	OptionalCCVs           []chainlinkapi.RawInstanceAddress `json:"optionalCCVs"`
 	OptionalThreshold      types.INT64                       `json:"optionalThreshold"`
@@ -1150,6 +1151,14 @@ func (t DeployGlobalTokenSenderReceiverParams) ToMap() map[string]any {
 	m := make(map[string]any)
 
 	m["instanceId"] = string(t.InstanceId)
+
+	m["observers"] = func() []any {
+		res := make([]any, 0, len(t.Observers))
+		for _, e := range t.Observers {
+			res = append(res, e.ToMap())
+		}
+		return res
+	}()
 
 	m["requiredCCVs"] = func() []any {
 		res := make([]any, 0, len(t.RequiredCCVs))

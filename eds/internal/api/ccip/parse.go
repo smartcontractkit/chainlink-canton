@@ -41,7 +41,7 @@ func ParseGlobalTokenSenderReceiver(createdEvent *apiv2.CreatedEvent) (*GlobalTo
 		return nil, fmt.Errorf("failed to unmarshal GlobalTokenSenderReceiver: %w", err)
 	}
 
-	address := contracts.NewRawInstanceAddress(contracts.InstanceID(boundContract.InstanceId), boundContract.CcipOwner)
+	address := contracts.NewRawInstanceAddress(contracts.InstanceID(boundContract.InstanceId), boundContract.Owner)
 
 	return &GlobalTokenSenderReceiver{
 		Address: address,

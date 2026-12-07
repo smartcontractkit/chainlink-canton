@@ -658,6 +658,7 @@ data DeployPerPartyRouterFactoryParams = DeployPerPartyRouterFactoryParams
 data DeployGlobalTokenSenderReceiverParams = DeployGlobalTokenSenderReceiverParams
     with
         instanceId : Text
+        observers : [Party]
         requiredCCVs : [Chainlink.InstanceAddress.RawInstanceAddress]
         optionalCCVs : [Chainlink.InstanceAddress.RawInstanceAddress]
         optionalThreshold : Int
@@ -849,7 +850,9 @@ mkPerPartyRouterFactoryContract ccipOwner params = CCIP.RuntimeV2.PerPartyRouter
 mkGlobalTokenSenderReceiverContract : Party -> DeployGlobalTokenSenderReceiverParams -> CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver
 mkGlobalTokenSenderReceiverContract ccipOwner params = CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver with
     instanceId = params.instanceId
-    ccipOwner
+    ccipOwner = ccipOwner
+    owner = ccipOwner
+    observers = params.observers
     requiredCCVs = params.requiredCCVs
     optionalCCVs = params.optionalCCVs
     optionalThreshold = params.optionalThreshold
@@ -1078,13 +1081,15 @@ decodeDeployPerPartyRouterFactoryParams encoded = do
 decodeDeployGlobalTokenSenderReceiverParams : BytesHex -> Optional DeployGlobalTokenSenderReceiverParams
 decodeDeployGlobalTokenSenderReceiverParams encoded = do
     (instanceId, offset1) <- decodeTextAt encoded 0
-    (requiredCCVs, offset2) <- decodeRawInstanceAddressList encoded offset1
-    (optionalCCVs, offset3) <- decodeRawInstanceAddressList encoded offset2
-    (optionalThreshold, offset4) <- decodeInt64At encoded offset3
-    (receiverFinalityConfig, finalOffset) <- decodeRequestedFinalityAt encoded offset4
+    (observers, offset2) <- decodePartyList encoded offset1
+    (requiredCCVs, offset3) <- decodeRawInstanceAddressList encoded offset2
+    (optionalCCVs, offset4) <- decodeRawInstanceAddressList encoded offset3
+    (optionalThreshold, offset5) <- decodeInt64At encoded offset4
+    (receiverFinalityConfig, finalOffset) <- decodeRequestedFinalityAt encoded offset5
     assertOffset finalOffset (byteCount encoded)
     Some DeployGlobalTokenSenderReceiverParams with
         instanceId
+        observers
         requiredCCVs
         optionalCCVs
         optionalThreshold

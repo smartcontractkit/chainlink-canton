@@ -297,6 +297,8 @@ var DeployChainContracts = operations.NewSequence(
 		deployGlobalTokenSenderReceiverReport, err := operations.ExecuteOperation(b, global_token_sender_receiver.Deploy, deps, contract.DeployInput[globaltokensenderreceiver.GlobalTokenSenderReceiver]{
 			Template: globaltokensenderreceiver.GlobalTokenSenderReceiver{
 				CcipOwner:              types.PARTY(input.CCIPOwnerParty),
+				Owner:                  types.PARTY(input.CCIPOwnerParty),
+				Observers:              nil,
 				RequiredCCVs:           nil,
 				OptionalCCVs:           nil,
 				OptionalThreshold:      0,

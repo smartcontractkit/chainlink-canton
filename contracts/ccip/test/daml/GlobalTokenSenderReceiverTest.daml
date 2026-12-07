@@ -167,6 +167,8 @@ setup prefix = do
         createCmd CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver with
             instanceId = globalInstanceId
             ccipOwner = ccipOwner
+            owner = ccipOwner
+            observers = []
             requiredCCVs = []
             optionalCCVs = []
             optionalThreshold = 0

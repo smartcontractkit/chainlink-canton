@@ -28,7 +28,7 @@ var (
 
 const (
 	PackageName = "ccip-global-token-sender-receiver-v1"
-	PackageID   = "e3e42e95fd3de092a4497aa55dfb88d597934da482d1715d547742f8272558cc"
+	PackageID   = "b09b74bca22f25d82413e5f4228c0c534c5f9720d2e8e95072660dc405a75b3e"
 	SDKVersion  = "3.4.11"
 )
 
@@ -289,6 +289,8 @@ func (t *GetRequiredCCVsForSend) UnmarshalHex(data string) error {
 type GlobalTokenSenderReceiver struct {
 	InstanceId             types.TEXT                        `json:"instanceId"`
 	CcipOwner              types.PARTY                       `json:"ccipOwner"`
+	Owner                  types.PARTY                       `json:"owner"`
+	Observers              []types.PARTY                     `json:"observers"`
 	RequiredCCVs           []chainlinkapi.RawInstanceAddress `json:"requiredCCVs"`
 	OptionalCCVs           []chainlinkapi.RawInstanceAddress `json:"optionalCCVs"`
 	OptionalThreshold      types.INT64                       `json:"optionalThreshold"`
@@ -314,6 +316,18 @@ func (t GlobalTokenSenderReceiver) CreateCommand() *model.CreateCommand {
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["ccipOwner"] = t.CcipOwner.ToMap()
+
+	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
+	args["owner"] = t.Owner.ToMap()
+
+	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
+	args["observers"] = func() []any {
+		res := make([]any, 0, len(t.Observers))
+		for _, e := range t.Observers {
+			res = append(res, e.ToMap())
+		}
+		return res
+	}()
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["requiredCCVs"] = func() []any {
@@ -354,6 +368,18 @@ func (t GlobalTokenSenderReceiver) CreateCommandWithPackageID(packageID string) 
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["ccipOwner"] = t.CcipOwner.ToMap()
+
+	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
+	args["owner"] = t.Owner.ToMap()
+
+	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
+	args["observers"] = func() []any {
+		res := make([]any, 0, len(t.Observers))
+		for _, e := range t.Observers {
+			res = append(res, e.ToMap())
+		}
+		return res
+	}()
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["requiredCCVs"] = func() []any {
