@@ -1,0 +1,85 @@
+-- | PerPartyRouterFactory CreateRouter tests
+-- Verifies that the router instanceId is derived from the party owner and that
+-- the deprecated user-provided instanceId is ignored.
+module CCIP.PerPartyRouterTest.PerPartyRouterFactoryTest where
+
+import Daml.Script
+
+import DA.Assert ((===))
+import DA.Map qualified as Map
+import DA.Optional (fromSome)
+
+import qualified Chainlink.InstanceAddress
+
+import qualified CCIP.RuntimeV2.PerPartyRouter
+
+testDeps : CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterDeps
+testDeps = CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterDeps with
+  onRamp = Chainlink.InstanceAddress.RawInstanceAddress "onramp-test@owner"
+  offRamp = Chainlink.InstanceAddress.RawInstanceAddress "offramp-test@owner"
+  globalConfig = Chainlink.InstanceAddress.RawInstanceAddress "gc-test@owner"
+  tokenAdminRegistry = Chainlink.InstanceAddress.RawInstanceAddress "tar-test@owner"
+  feeQuoter = Chainlink.InstanceAddress.RawInstanceAddress "fq-test@owner"
+  rmnRemote = Chainlink.InstanceAddress.RawInstanceAddress "rmn-test@owner"
+
+-- | CreateRouter derives the router instanceId from the party owner; the
+-- user-provided instanceId is deprecated and ignored. The factory records the
+-- router in registeredRouters under the party key, without storing the
+-- instanceId.
+testCreateRouterDerivesInstanceIdFromParty : Script ()
+testCreateRouterDerivesInstanceIdFromParty = script do
+  ccipOwner <- allocateParty "ccip_owner"
+  partyOwner <- allocateParty "party_owner"
+
+  factoryCid <- submit ccipOwner do
+    createCmd CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterFactory with
+      instanceId = "factory-test"
+      ccipOwner
+      deps = testDeps
+      registeredRouters = Map.empty
+
+  -- The factory is signed by ccipOwner only, so the router owner needs its disclosure.
+  disclosedFactory <- fromSome <$> queryDisclosure ccipOwner factoryCid
+
+  -- The deprecated user-provided instanceId is ignored regardless of content.
+  result <- submit (actAs partyOwner <> disclose disclosedFactory) do
+    exerciseCmd factoryCid CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = "user-chosen-instance-id"
+      feeTransferLifetime = None
+
+  router <- fromSome <$> queryContractId partyOwner result.router
+  router.instanceId === CCIP.RuntimeV2.PerPartyRouter.deriveRouterInstanceId partyOwner
+  router.partyOwner === partyOwner
+
+  factory <- fromSome <$> queryContractId ccipOwner result.factory
+  Map.toList factory.registeredRouters === [(partyOwner, "")]
+
+-- | A party can never hold two routers, which the messageId replay protection
+-- on the execution path depends on.
+testCreateRouterRejectsSecondRouterForSameParty : Script ()
+testCreateRouterRejectsSecondRouterForSameParty = script do
+  ccipOwner <- allocateParty "ccip_owner"
+  partyOwner <- allocateParty "party_owner"
+
+  factoryCid <- submit ccipOwner do
+    createCmd CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterFactory with
+      instanceId = "factory-test"
+      ccipOwner
+      deps = testDeps
+      registeredRouters = Map.empty
+
+  disclosedFactory <- fromSome <$> queryDisclosure ccipOwner factoryCid
+
+  result <- submit (actAs partyOwner <> disclose disclosedFactory) do
+    exerciseCmd factoryCid CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = ""
+      feeTransferLifetime = None
+
+  disclosedFactory2 <- fromSome <$> queryDisclosure ccipOwner result.factory
+  submitMustFail (actAs partyOwner <> disclose disclosedFactory2) do
+    exerciseCmd result.factory CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = ""
+      feeTransferLifetime = None

@@ -9,7 +9,7 @@ import DA.List (dedup, unique)
 import DA.Map qualified as Map
 import DA.Set (Set)
 import DA.Set qualified as Set
-import DA.Crypto.Text (BytesHex, keccak256, byteCount)
+import DA.Crypto.Text (BytesHex, keccak256, byteCount, toHex)
 import DA.Optional (fromOptional, isNone)
 import DA.Time (RelTime, addRelTime, days)
 
@@ -160,8 +160,19 @@ lookupExecutedMessage messageHash executedMessages archivedExecutionContractIds 
 perPartyRouterInstanceIdPrefix : Text
 perPartyRouterInstanceIdPrefix = "per-party-router"
 
+-- | Derive the PerPartyRouter instanceId from the owner party.
+-- The user-provided instanceId in CreateRouter is deprecated.
+-- Deriving the id as keccak256(partyId || prefix) yields a
+-- fixed-size id (64 hex chars) that is unique per party, so it
+-- never needs to be stored to be recomputed.
+deriveRouterInstanceId : Party -> Text
+deriveRouterInstanceId partyOwner =
+    keccak256 (toHex (partyToText partyOwner <> perPartyRouterInstanceIdPrefix))
+
 -- | Factory for creating PerPartyRouters.
--- Tracks (party, instanceId) combinations to prevent duplicate instanceIds.
+-- Tracks the parties that already own a router (one router per party). Map values
+-- are deprecated: instanceIds used to be user-chosen and are now derived from the
+-- party via deriveRouterInstanceId, so new registrations store an empty value.
 --
 -- IMPORTANT: There must only ever be a single PerPartyRouterFactory per CCIP
 -- deployment, and only a single CCIP deployment per ccipOwner party. OnRamp
@@ -181,7 +192,7 @@ template PerPartyRouterFactory
         instanceId : Text
         ccipOwner : Party
         deps : PerPartyRouterDeps
-        registeredRouters : Map.Map Party Text  -- partyOwner -> router instanceId
+        registeredRouters : Map.Map Party Text  -- partyOwner -> deprecated (always empty for new routers)
     where
         signatory ccipOwner
         ensure Chainlink.InstanceAddress.assertValidInstanceId instanceId
@@ -203,7 +214,7 @@ template PerPartyRouterFactory
         choice CreateRouter : CreateRouterResult
             with
                 partyOwner : Party
-                instanceId : Text  -- user specifies their desired instanceId
+                instanceId : Text -- Deprecated and unused; the instanceId is derived from partyOwner
                 feeTransferLifetime : Optional RelTime -- Deprecated and unused
             controller partyOwner
             do
@@ -212,18 +223,14 @@ template PerPartyRouterFactory
                 assertMsg "router already exists for this party"
                     (not (Map.member partyOwner registeredRouters))
 
-                assertMsg "instanceId must be non-empty" (instanceId /= "")
-
-                -- Prefix all instanceIds with perPartyRouterInstanceIdPrefix to avoid collisions with other CCIP instanceIds.
-                let prefixedInstanceId = perPartyRouterInstanceIdPrefix <> "-" <> instanceId
-
-                assertMsg "instanceId already in use"
-                    (prefixedInstanceId `notElem` Map.values registeredRouters)
+                -- The instanceId is derived from partyOwner, so it is fixed-size and
+                -- unique per party, and cannot be influenced by the deprecated input.
+                let routerInstanceId = deriveRouterInstanceId partyOwner
 
                 routerCid <- create PerPartyRouter with
                     ccipOwner = ccipOwner
                     partyOwner = partyOwner
-                    instanceId = prefixedInstanceId
+                    instanceId = routerInstanceId
                     deps = deps
                     feeTransferLifetime = None
                     outboundSequenceNumbers = Map.empty
@@ -232,7 +239,9 @@ template PerPartyRouterFactory
                     customObservers = []
 
                 newFactoryCid <- create this with
-                    registeredRouters = Map.insert partyOwner prefixedInstanceId registeredRouters
+                    -- The derived instanceId is a pure function of partyOwner, so there
+                    -- is no need to store it; only the map keys matter.
+                    registeredRouters = Map.insert partyOwner "" registeredRouters
 
                 pure CreateRouterResult with
                     router = routerCid
