@@ -556,7 +556,7 @@ func TestCCIPExecuteE2E(t *testing.T) {
 	require.NoError(t, err)
 
 	executeArgs := ccipuser.ICCIPReceiverExecute{
-		ReceiverParty:  types.PARTY(partyReceiver),
+		Caller:         types.PARTY(partyReceiver),
 		Context:        ccipExecuteDisclosure.ChoiceContext,
 		RouterCid:      types.CONTRACT_ID(routerCid),
 		EncodedMessage: types.TEXT(encodedMessageHex),

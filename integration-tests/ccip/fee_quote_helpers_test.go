@@ -113,7 +113,7 @@ func quoteICCIPSenderFee(
 					ContractId: ccipSenderCid,
 					Choice:     "ICCIPSender_GetFee",
 					ChoiceArgument: ledger.MapToValue(ccipuser.ICCIPSenderGetFee{
-						SenderParty:              sendArgs.SenderParty,
+						Caller:                   sendArgs.Caller,
 						DestinationChainSelector: sendArgs.DestinationChainSelector,
 						Message:                  sendArgs.Message,
 						RouterCid:                sendArgs.RouterCid,
