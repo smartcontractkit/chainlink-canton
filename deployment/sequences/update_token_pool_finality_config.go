@@ -77,8 +77,8 @@ func ResolveCantonTokenPoolTypeFromRef(poolType datastore.ContractType) (datasto
 
 // laneFinalityUpdate is one lane's preserved config with the finality config replaced.
 type laneFinalityUpdate struct {
-	// remoteChainSelectorKey is the ledger Numeric key of the existing lane config, reused for
-	// both removal and re-addition in the ApplyChainUpdates exercise.
+	// remoteChainSelectorKey is the canonical digits-only Numeric text of the lane's chain
+	// selector, used for both removal and re-addition in the ApplyChainUpdates exercise.
 	remoteChainSelectorKey                     types.NUMERIC
 	remotePools                                []types.TEXT
 	remoteTokenAddress                         types.TEXT
@@ -308,7 +308,7 @@ func buildLaneFinalityUpdates(
 	updates := make([]laneFinalityUpdate, 0, len(remoteChainSelectors))
 	skipped := 0
 	for _, selector := range remoteChainSelectors {
-		key, cfg, ok := matchRemoteChainConfig(remoteChainConfigs, selector)
+		_, cfg, ok := matchRemoteChainConfig(remoteChainConfigs, selector)
 		if !ok {
 			return nil, 0, fmt.Errorf("remote chain %d is not configured on token pool", selector)
 		}
@@ -324,7 +324,10 @@ func buildLaneFinalityUpdates(
 		}
 		cfg.FinalityConfig = newFinality
 		updates = append(updates, laneFinalityUpdate{
-			remoteChainSelectorKey: key,
+			// Use the canonical digits-only Numeric text, not the ledger map key: ledger JSON
+			// serializes scale-0 Numerics with a trailing dot ("123."), which the on-ledger MCMS
+			// codec cannot re-parse (DA.Text.parseNumeric rejects "12.").
+			remoteChainSelectorKey: remoteChainSelectorKey(selector),
 			remotePools:            cfg.RemotePools,
 			remoteTokenAddress:     cfg.RemoteTokenAddress,
 			inboundCCVs:            cfg.InboundCCVs,
@@ -350,6 +353,14 @@ func matchRemoteChainConfig(configs map[types.NUMERIC]tokenPoolChainUpdate, sele
 	}
 
 	return "", tokenPoolChainUpdate{}, false
+}
+
+// remoteChainSelectorKey renders a chain selector in the canonical digits-only Numeric text form.
+// The ledger's own map-key serialization ("123.", trailing dot, no fractional digits) must not be
+// reused in MCMS operation data: the on-ledger MCMS codec re-parses the text with
+// DA.Text.parseNumeric, which requires digits after the decimal point.
+func remoteChainSelectorKey(selector uint64) types.NUMERIC {
+	return types.NUMERIC(strconv.FormatUint(selector, 10))
 }
 
 // lockReleaseLaneConfigs, burnMintLaneConfigs and registryLaneConfigs convert the pool-type
