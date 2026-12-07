@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -151,5 +152,47 @@ func main() {
 		log.Info().Str("package", pkg).Str("version", "dev").Msg("added DAR file")
 	}
 
+	// Verify that every DAR in the release directory is a registered released
+	// or retracted version. Release artifacts ship as committed binaries, so a
+	// DAR that is neither in ReleasedVersions nor RetractedVersions could never
+	// be byte-verified against a build of the source and must not silently make
+	// it into the release zip.
+	releasedDir := filepath.Join(*artifactsDir, contracts.ReleaseDir)
+	if err := verifyReleasedDARs(releasedDir); err != nil {
+		log.Fatal().Err(err).Str("dir", releasedDir).Msg("release directory contains unregistered DARs")
+	}
+
 	log.Info().Msg("Artifacts assembled successfully")
+}
+
+// verifyReleasedDARs checks that every DAR file in dir corresponds to a
+// released or retracted package version.
+func verifyReleasedDARs(dir string) error {
+	known := make(map[string]bool)
+	for _, versionsByPkg := range []map[contracts.Package][]string{contracts.ReleasedVersions, contracts.RetractedVersions} {
+		for pkg, versions := range versionsByPkg {
+			for _, version := range versions {
+				known[fmt.Sprintf("%s-%s.dar", pkg, version)] = true
+			}
+		}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var unregistered []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".dar") {
+			continue
+		}
+		if !known[entry.Name()] {
+			unregistered = append(unregistered, entry.Name())
+		}
+	}
+	if len(unregistered) > 0 {
+		return fmt.Errorf("DARs are not registered released or retracted versions; add them to ReleasedVersions/RetractedVersions in contracts/contracts.go or remove them: %s", strings.Join(unregistered, ", "))
+	}
+
+	return nil
 }
