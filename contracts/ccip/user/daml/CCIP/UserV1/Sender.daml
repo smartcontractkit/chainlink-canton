@@ -62,12 +62,15 @@ data SenderGetFeeResult = SenderGetFeeResult
         feeResult : CCIP.ClientV2.GetFeeResult
         -- The pool's fee quote, optional and only present if the message contains a token transfer.
         poolQuote : Optional (CCIP.InterfacesV2.TokenPool.TokenPoolFeeQuote)
+        context : Splice.Api.Token.MetadataV1.ChoiceContext
     deriving (Eq, Show)
 
 data ICCIPSenderView = ICCIPSenderView
     with
-        -- The party that operates and endorses the sender contract.
+        -- The ccipOwner party that this sender contract is deployed for. This is used to
+        -- possibly differentiate between different CCIP deployments on the same chain.
         ccipOwner : Party
+        context : Splice.Api.Token.MetadataV1.ChoiceContext
 
 interface ICCIPSender where
     viewtype ICCIPSenderView
@@ -80,19 +83,19 @@ interface ICCIPSender where
     nonconsuming choice ICCIPSender_GetRequiredCCVs
         : [Chainlink.InstanceAddress.RawInstanceAddress]
         with
-            senderParty : Party
+            caller : Party
             destinationChainSelector : Numeric 0
             message : CCIP.ClientV2.Canton2AnyMessage
             routerCid : ContractId CCIP.ClientV2.PerPartyRouter
             tokenPoolCid : Optional (ContractId CCIP.InterfacesV2.TokenPool.ITokenPool)
             context : Splice.Api.Token.MetadataV1.ChoiceContext
-        controller senderParty
+        controller caller
         do iccipSender_getRequiredCCVsImpl this self arg
 
     -- | Quote the fees for sending a message.
     nonconsuming choice ICCIPSender_GetFee : SenderGetFeeResult
         with
-            senderParty : Party
+            caller : Party
             destinationChainSelector : Numeric 0
             message : CCIP.ClientV2.Canton2AnyMessage
             routerCid : ContractId CCIP.ClientV2.PerPartyRouter
@@ -100,13 +103,24 @@ interface ICCIPSender where
             tokenTransferInput : Optional SenderTokenTransferInput
             executorInput : Optional SenderExecutorInput
             context : Splice.Api.Token.MetadataV1.ChoiceContext
-        controller senderParty
+        controller caller
         do iccipSender_getFeeImpl this self arg
 
     -- | Send a message.
     nonconsuming choice ICCIPSender_Send : CCIP.ClientV2.CCIPSendResult
         with
-            senderParty : Party
+            -- The caller of the choice; it is up to the implementation to decide whether
+            -- this is the party that's forwarded to the OnRamp (and thereby checked to
+            -- be the message.sender).
+            -- Implementations may also choose to ignore this and use their own signatory.
+            -- This allows implementations to support third-parties to send messages
+            -- on them:
+            -- For example, PartyA may deploy a ICCIPSender implementation and allow PartyB
+            -- to send messages on their behalf that will then be sent with message.sender==PartyA.
+            -- The implementation can then choose to ignore the caller and use PartyA as
+            -- the signatory for the OnRamp provided the executing party does have visibility
+            -- over the sender and PerPartyRouter contracts (e.g. using Explicit Disclosures).
+            caller : Party
             destinationChainSelector : Numeric 0
             message : CCIP.ClientV2.Canton2AnyMessage
             routerCid : ContractId CCIP.ClientV2.PerPartyRouter
@@ -115,5 +129,5 @@ interface ICCIPSender where
             tokenTransferInput : Optional SenderTokenTransferInput
             executorInput : Optional SenderExecutorInput
             context : Splice.Api.Token.MetadataV1.ChoiceContext
-        controller senderParty
+        controller caller
         do iccipSender_sendImpl this self arg

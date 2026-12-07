@@ -252,6 +252,7 @@ template GlobalTokenSenderReceiver
                 pure CCIP.UserV1.Sender.SenderGetFeeResult with
                     feeResult = quote
                     poolQuote = quotedTokenSendFee
+                    context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
         -- | Send a message. Only pure token transfers are supported.
         nonconsuming choice Send : CCIP.ClientV2.CCIPSendResult
@@ -530,9 +531,10 @@ template GlobalTokenSenderReceiver
         interface instance CCIP.UserV1.Sender.ICCIPSender for GlobalTokenSenderReceiver where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
                 ccipOwner = ccipOwner
+                context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
             iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) GetRequiredCCVsForSend with
-                senderParty = arg.senderParty
+                senderParty = arg.caller
                 destinationChainSelector = arg.destinationChainSelector
                 message = arg.message
                 routerCid = arg.routerCid
@@ -540,7 +542,7 @@ template GlobalTokenSenderReceiver
                 context = arg.context
 
             iccipSender_getFeeImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) GetFee with
-                senderParty = arg.senderParty
+                senderParty = arg.caller
                 destinationChainSelector = arg.destinationChainSelector
                 message = arg.message
                 routerCid = arg.routerCid
@@ -550,7 +552,7 @@ template GlobalTokenSenderReceiver
                 context = arg.context
 
             iccipSender_sendImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) Send with
-                senderParty = arg.senderParty
+                senderParty = arg.caller
                 destinationChainSelector = arg.destinationChainSelector
                 message = arg.message
                 routerCid = arg.routerCid
@@ -565,16 +567,17 @@ template GlobalTokenSenderReceiver
                 ccipOwner = ccipOwner
                 requiredCCVs = requiredCCVs
                 receiverFinalityConfig = receiverFinalityConfig
+                context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
             iccipReceiver_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) GetRequiredCCVsForExecute with
-                receiverParty = arg.receiverParty
+                receiverParty = arg.caller
                 routerCid = arg.routerCid
                 encodedMessage = arg.encodedMessage
                 tokenPoolCid = fromSomeNote "receiver: tokenPoolCid required for token transfer" arg.tokenPoolCid
                 context = arg.context
 
             iccipReceiver_executeImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) Execute with
-                receiverParty = arg.receiverParty
+                receiverParty = arg.caller
                 routerCid = arg.routerCid
                 encodedMessage = arg.encodedMessage
                 tokenTransfer = fromSomeNote "receiver: tokenTransfer required for token transfer" arg.tokenTransfer
