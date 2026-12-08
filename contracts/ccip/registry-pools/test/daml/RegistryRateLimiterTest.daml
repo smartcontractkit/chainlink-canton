@@ -1,0 +1,111 @@
+-- | Regression tests for the CCIP.Registry.RateLimiterV2 refill arithmetic: the refill
+-- | product rate * elapsedMicros used to overflow a Decimal (28 integer digits) after
+-- | long idle periods, aborting every ConsumeCapacity on the lane, and refills were
+-- | clamped at 2^63-1, permanently under-filling buckets with larger capacities.
+module RegistryRateLimiterTest where
+
+import Daml.Script
+
+import DA.Assert
+import DA.Time (hours, seconds)
+
+import qualified CCIP.Registry.RateLimiterV2
+
+-- | 18-decimal units: 1 token/second = 10^18 units/second, 1000 tokens = 10^21 units.
+-- | After 4 hours idle, rate * elapsedMicros = 10^18 * 1.44e10 = 1.44e28 exceeds the
+-- | 28 integer digits of a Decimal, which used to abort ConsumeCapacity with an
+-- | ArithmeticError until SetConfig reset the limiter.
+testRegistryRateLimiterRefillAfterLongIdle : Script ()
+testRegistryRateLimiterRefillAfterLongIdle = script do
+    poolOwner <- allocateParty "pool-owner"
+
+    now <- getTime
+    limiter <- submit poolOwner do
+        createCmd CCIP.Registry.RateLimiterV2.RateLimiter with
+            instanceId = "registry-rl-long-idle"
+            poolInstanceId = "registry-pool-1"
+            poolOwner = poolOwner
+            remoteChainSelector = 123.0
+            direction = CCIP.Registry.RateLimiterV2.RateLimitDirection_Outbound
+            mode = CCIP.Registry.RateLimiterV2.RateLimitMode_DefaultFinality
+            isEnabled = True
+            capacity = 1000000000000000000000.0
+            rate = 1000000000000000000.0
+            tokens = 0.0
+            lastUpdated = now
+            observers = [poolOwner]
+
+    passTime (hours 4)
+
+    consumed <- submit poolOwner do
+        exerciseCmd limiter CCIP.Registry.RateLimiterV2.ConsumeCapacity with
+            requested = 1000000000000000000000.0
+    consumed.availableBeforeConsume === 1000000000000000000000.0
+    consumed.consumed === 1000000000000000000000.0
+
+    debug "testRegistryRateLimiterRefillAfterLongIdle: PASSED"
+
+-- | A drained bucket with capacity above 2^63-1 must refill to full capacity.
+-- | The old code clamped refills at 2^63-1 (9223372036854775807), permanently
+-- | capping the bucket below capacity.
+testRegistryRateLimiterRefillAboveInt64Capacity : Script ()
+testRegistryRateLimiterRefillAboveInt64Capacity = script do
+    poolOwner <- allocateParty "pool-owner"
+
+    now <- getTime
+    limiter <- submit poolOwner do
+        createCmd CCIP.Registry.RateLimiterV2.RateLimiter with
+            instanceId = "registry-rl-int64-capacity"
+            poolInstanceId = "registry-pool-1"
+            poolOwner = poolOwner
+            remoteChainSelector = 123.0
+            direction = CCIP.Registry.RateLimiterV2.RateLimitDirection_Outbound
+            mode = CCIP.Registry.RateLimiterV2.RateLimitMode_DefaultFinality
+            isEnabled = True
+            capacity = 1000000000000000000000.0
+            rate = 100000000000000000000.0
+            tokens = 0.0
+            lastUpdated = now
+            observers = [poolOwner]
+
+    passTime (seconds 20) -- exact refill 2e21 exceeds the 1e21 capacity
+
+    consumed <- submit poolOwner do
+        exerciseCmd limiter CCIP.Registry.RateLimiterV2.ConsumeCapacity with
+            requested = 1000000000000000000000.0
+    consumed.availableBeforeConsume === 1000000000000000000000.0
+    consumed.consumed === 1000000000000000000000.0
+
+    debug "testRegistryRateLimiterRefillAboveInt64Capacity: PASSED"
+
+-- | Configurations at the Numeric limit (38 integer digits) must not overflow the
+-- | tokens + refill addition in availableTokensAt.
+testRegistryRateLimiterRefillMaxMagnitude : Script ()
+testRegistryRateLimiterRefillMaxMagnitude = script do
+    poolOwner <- allocateParty "pool-owner"
+
+    now <- getTime
+    limiter <- submit poolOwner do
+        createCmd CCIP.Registry.RateLimiterV2.RateLimiter with
+            instanceId = "registry-rl-max-magnitude"
+            poolInstanceId = "registry-pool-1"
+            poolOwner = poolOwner
+            remoteChainSelector = 123.0
+            direction = CCIP.Registry.RateLimiterV2.RateLimitDirection_Outbound
+            mode = CCIP.Registry.RateLimiterV2.RateLimitMode_DefaultFinality
+            isEnabled = True
+            capacity = 99999999999999999999999999999999999999.0
+            rate = 99999999999999999999999999999999999999.0
+            tokens = 99999999999999999999999999999999999998.0
+            lastUpdated = now
+            observers = [poolOwner]
+
+    passTime (seconds 1)
+
+    consumed <- submit poolOwner do
+        exerciseCmd limiter CCIP.Registry.RateLimiterV2.ConsumeCapacity with
+            requested = 99999999999999999999999999999999999999.0
+    consumed.availableBeforeConsume === 99999999999999999999999999999999999999.0
+    consumed.consumed === 99999999999999999999999999999999999999.0
+
+    debug "testRegistryRateLimiterRefillMaxMagnitude: PASSED"

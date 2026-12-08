@@ -29,7 +29,7 @@ var (
 
 const (
 	PackageName = "ccip-registry-burn-mint-token-pool-v2"
-	PackageID   = "e1e74acda5a11578679b796e13bd97f3047df594304010e14870db0f03a8c595"
+	PackageID   = "b7c6bced13a55fb22a5d08d6c4c3369580a50c48bed5ac54e74120624fa2ed72"
 	SDKVersion  = "3.4.11"
 )
 
