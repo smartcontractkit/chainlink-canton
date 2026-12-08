@@ -245,6 +245,24 @@ var KeyRotationSequence = operations.NewSequence(
 			out.State.Phase = PhaseDNSSigning
 
 			// Step 5: Collect DNS signatures from all members.
+			expectedOwners := slices.Clone(currentState.DNSOwners)
+			for i, owner := range expectedOwners {
+				if owner == in.TargetNamespaceFingerprint {
+					expectedOwners[i] = rotatedKeys.NewNamespaceFingerprint
+				}
+			}
+			expectedThreshold := newThreshold
+			if expectedThreshold <= 0 {
+				expectedThreshold = len(expectedOwners)/2 + 1
+			}
+			expected := &topology.ExpectedDNS{
+				Namespace:        decNS,
+				Owners:           expectedOwners,
+				Threshold:        expectedThreshold,
+				Serial:           uint32(currentState.DNSSerial + 1),
+				CurrentOwners:    currentState.DNSOwners,
+				CurrentThreshold: int(currentState.DNSThreshold),
+			}
 			var allSignedTxsB64 []string
 			var dnsSigCount int
 			for _, signerUID := range proposal.RequiredSigners {
@@ -253,7 +271,11 @@ var KeyRotationSequence = operations.NewSequence(
 					ProposalHashSHA256: proposal.ProposalHashSHA256,
 					DNSTxB64:           proposal.DNSTxB64,
 					SynchronizerID:     in.SynchronizerID,
+					Expected:           expected,
 				})
+				if topology.IsDNSProposalMismatch(sigErr) {
+					return out, fmt.Errorf("sign-rotation-dns-proposal: %w", sigErr)
+				}
 				if sigErr != nil {
 					deps.Logger.Infow("DNS rotation signature pending", "signer", signerUID, "err", sigErr)
 					out.State.PendingSigners = append(out.State.PendingSigners, signerUID)
@@ -300,13 +322,8 @@ var KeyRotationSequence = operations.NewSequence(
 					if qErr != nil {
 						return fmt.Errorf("polling DNS state: %w", qErr)
 					}
-					if slices.Contains(dnsState.Owners, in.TargetNamespaceFingerprint) {
-						return fmt.Errorf("old namespace fingerprint %q still present in DNS owners",
-							in.TargetNamespaceFingerprint)
-					}
-					if !slices.Contains(dnsState.Owners, rotatedKeys.NewNamespaceFingerprint) {
-						return fmt.Errorf("new namespace fingerprint %q not yet present in DNS owners",
-							rotatedKeys.NewNamespaceFingerprint)
+					if cErr := expected.CheckActive(dnsState); cErr != nil {
+						return fmt.Errorf("rotation DNS not yet visible: %w", cErr)
 					}
 					deps.Logger.Infow("Rotation DNS confirmed", "namespace", decNS)
 

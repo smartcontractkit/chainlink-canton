@@ -191,6 +191,16 @@ var OnboardingSequence = operations.NewSequence(
 
 			// ── Step 4: DNS signature collection ─────────────────────────────────
 			out.State.Phase = PhaseDNSSigning
+			expectedThreshold := in.Threshold
+			if expectedThreshold <= 0 {
+				expectedThreshold = len(ownerFingerprints)/2 + 1
+			}
+			expected := &topology.ExpectedDNS{
+				Namespace: decentralizedNS,
+				Owners:    ownerFingerprints,
+				Threshold: expectedThreshold,
+				Serial:    1,
+			}
 			var allSignedTxsB64 []string
 			for _, signerID := range proposal.RequiredSigners {
 				sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -198,7 +208,11 @@ var OnboardingSequence = operations.NewSequence(
 					ProposalHashSHA256: proposal.ProposalHashSHA256,
 					DNSTxB64:           proposal.DNSTxB64,
 					SynchronizerID:     in.SynchronizerID,
+					Expected:           expected,
 				})
+				if topology.IsDNSProposalMismatch(sigErr) {
+					return out, fmt.Errorf("sign-dns-proposal: %w", sigErr)
+				}
 				if sigErr != nil {
 					deps.Logger.Infow("Signature pending", "signer", signerID, "err", sigErr)
 					out.State.PendingSigners = append(out.State.PendingSigners, signerID)
@@ -240,13 +254,13 @@ var OnboardingSequence = operations.NewSequence(
 			ctx := b.GetContext()
 			err = retry.Do(
 				func() error {
-					deps.Logger.Infow("Checking DNS confirmation", "namespace", proposal.DecentralizedNS)
-					exists, err := deps.Client.DNSExists(ctx, proposal.DecentralizedNS, in.SynchronizerID)
+					deps.Logger.Infow("Checking DNS confirmation", "namespace", decentralizedNS)
+					dnsState, err := deps.Client.GetDNS(ctx, decentralizedNS, in.SynchronizerID)
 					if err != nil {
 						return fmt.Errorf("checking DNS confirmation: %w", err)
 					}
-					if !exists {
-						return fmt.Errorf("DNS not yet confirmed for namespace %s", proposal.DecentralizedNS)
+					if cErr := expected.CheckActive(dnsState); cErr != nil {
+						return fmt.Errorf("DNS not yet confirmed: %w", cErr)
 					}
 
 					deps.Logger.Infow("DNS submitted and confirmed", "namespace", proposal.DecentralizedNS)

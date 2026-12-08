@@ -13,6 +13,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -96,7 +97,23 @@ type mockState struct {
 	mu              sync.Mutex
 	nsdProposed     bool // true after ProposeNewNSDOp (NamespaceDelegation Authorize)
 	dnsSubmitCount  int  // incremented by each AddTransactions call
-	p2pProposeCount int  // incremented by each PartyToParticipant Authorize call
+	proposedDNS     *protov30.DecentralizedNamespaceDefinition
+	p2pProposeCount int // incremented by each PartyToParticipant Authorize call
+}
+
+// onDNSProposed records the definition a DNS proposal carries, so GetDNS can
+// report it as active once the proposal is submitted, as Canton would.
+func (s *mockState) onDNSProposed(dns *protov30.DecentralizedNamespaceDefinition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proposedDNS = dns
+}
+
+func (s *mockState) lastProposedDNS() *protov30.DecentralizedNamespaceDefinition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.proposedDNS
 }
 
 func (s *mockState) onNSDProposed() {
@@ -205,6 +222,9 @@ func (m *mockCantonClient) GetProtocolKeyFingerprint(_ context.Context, _ []stri
 }
 
 func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *protov30.TopologyMapping, _ string, _ bool, _ ...string) (*protov30.SignedTopologyTransaction, error) {
+	if dns := mapping.GetDecentralizedNamespaceDefinition(); dns != nil && m.state != nil {
+		m.state.onDNSProposed(dns)
+	}
 	if m.state != nil {
 		switch mapping.GetMapping().(type) {
 		case *protov30.TopologyMapping_NamespaceDelegation:
@@ -213,11 +233,19 @@ func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *
 			m.state.onP2PPropose()
 		}
 	}
-	payload, _ := proto.Marshal(mapping)
-	raw := sha256.Sum256(append(payload, byte(serial)))
+	inner, _ := proto.Marshal(&protov30.TopologyTransaction{
+		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
+		Serial:    serial,
+		Mapping:   mapping,
+	})
+	// Canton wraps the transaction in its versioned envelope.
+	raw, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: inner},
+		Version: 30,
+	})
 
 	return &protov30.SignedTopologyTransaction{
-		Transaction: raw[:],
+		Transaction: raw,
 		Proposal:    true,
 	}, nil
 }
@@ -268,6 +296,15 @@ func (m *mockCantonClient) P2PExists(_ context.Context, _ string, _ string) (boo
 // (AddTransactions) it returns the post-rotation state with the new fingerprint.
 func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string) (*client.DNSState, error) {
 	if m.state != nil && m.state.dnsSubmitted() {
+		if dns := m.state.lastProposedDNS(); dns != nil {
+			return &client.DNSState{
+				DecentralizedNamespace: namespace,
+				Owners:                 dns.GetOwners(),
+				Threshold:              dns.GetThreshold(),
+				Serial:                 2,
+			}, nil
+		}
+
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{testNewNamespaceFP, "fp-owner-p2"},
