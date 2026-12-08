@@ -66,10 +66,18 @@ func validateReceiverPartyID(receiver string) error {
 	return nil
 }
 
-// receiverChecker implements the best-effort receiver vetting check: it verifies that
-// the participants hosting a message receiver have vetted all RequiredPackageNames,
-// so that senders on other chains can warn before sending to a receiver that would
-// be unable to execute the message (potentially sticking funds).
+// receiverChecker implements the best-effort receiver vetting check: it verifies
+// that a version of every RequiredPackageName exists that is vetted by all
+// participants hosting either the receiver party or the CCIP owner party — the
+// exact vetting constraint of a message submission whose informees are the
+// receiver and the CCIP contracts' owner. Senders on other chains can use this
+// to warn before sending to a receiver that would be unable to execute the
+// message (potentially sticking funds).
+//
+// Including the CCIP owner party makes the verdict independent of which EDS
+// instance serves the check: the intersection is computed across all of the
+// CCIP owner's hosting participants, so per-validator vetting differences
+// (e.g. during an upgrade) are accounted for.
 //
 // Results are memoized per receiver party for ResultCacheTTL, as the check reaches
 // out to the EDS node's participant (unlike most EDS endpoints, which only serve
@@ -87,8 +95,12 @@ type receiverChecker struct {
 	logger                zerolog.Logger
 	interactiveSubmission interactivev2.InteractiveSubmissionServiceClient
 	requiredPackageNames  []string
-	synchronizerID        string
-	cacheTTL              time.Duration
+	// ccipOwner is the party owning the CCIP contracts; its hosting participants'
+	// vetting state is checked alongside the receiver's, mirroring the
+	// submission-time informee set.
+	ccipOwner      string
+	synchronizerID string
+	cacheTTL       time.Duration
 
 	mu    sync.Mutex
 	cache map[string]cachedReceiverCheckResult
@@ -105,6 +117,7 @@ type cachedReceiverCheckResult struct {
 func newReceiverChecker(
 	logger zerolog.Logger,
 	interactiveSubmission interactivev2.InteractiveSubmissionServiceClient,
+	ccipOwner string,
 	cfg config.ReceiverCheckConfig,
 ) *receiverChecker {
 	cacheTTL := cfg.ResultCacheTTL
@@ -116,6 +129,7 @@ func newReceiverChecker(
 		logger:                logger.With().Str("component", "CCIPAPIReceiverCheck").Logger(),
 		interactiveSubmission: interactiveSubmission,
 		requiredPackageNames:  cfg.RequiredPackageNames,
+		ccipOwner:             ccipOwner,
 		synchronizerID:        cfg.SynchronizerID,
 		cacheTTL:              cacheTTL,
 		cache:                 make(map[string]cachedReceiverCheckResult),
@@ -166,9 +180,11 @@ func (r *receiverChecker) evictExpiredLocked() {
 
 // performCheck runs the actual vetting check against the Ledger API, bypassing the cache.
 //
-// A single combined GetPreferredPackages call covers all required package names:
-//   - success: the receiver can interact with all required packages
-//   - FailedPrecondition: at least one package name is not vetted for the receiver;
+// A single combined GetPreferredPackages call covers all required package names, each
+// required for both the receiver and the CCIP owner party:
+//   - success: a version of each required package is vetted by all participants hosting
+//     either party, i.e. the receiver can interact with the CCIP contracts
+//   - FailedPrecondition: at least one package name has no commonly-vetted version;
 //     checkPerPackage re-runs per name to identify exactly which ones are missing
 //   - NotFound: the receiver party is unknown to the synchronizer(s), or (distinguishable
 //     by error id) a configured package name is not uploaded on the EDS node's own
@@ -179,7 +195,7 @@ func (r *receiverChecker) performCheck(ctx context.Context, receiver string) (*o
 	requirements := make([]*interactivev2.PackageVettingRequirement, len(r.requiredPackageNames))
 	for i, name := range r.requiredPackageNames {
 		requirements[i] = &interactivev2.PackageVettingRequirement{
-			Parties:     []string{receiver},
+			Parties:     []string{receiver, r.ccipOwner},
 			PackageName: name,
 		}
 	}
@@ -225,7 +241,7 @@ func (r *receiverChecker) checkPerPackage(ctx context.Context, receiver string) 
 	)
 	for _, name := range r.requiredPackageNames {
 		refs, err := r.getPreferredPackages(ctx, []*interactivev2.PackageVettingRequirement{{
-			Parties:     []string{receiver},
+			Parties:     []string{receiver, r.ccipOwner},
 			PackageName: name,
 		}})
 		switch {
@@ -240,7 +256,8 @@ func (r *receiverChecker) checkPerPackage(ctx context.Context, receiver string) 
 	}
 
 	resp := receiverCheckInvalid(missing, fmt.Sprintf(
-		"receiver party %q is missing required packages: %s", receiver, strings.Join(missing, ", "),
+		"no vetted version of required packages [%s] is shared by the participants hosting the receiver party %q and the CCIP owner party",
+		strings.Join(missing, ", "), receiver,
 	))
 	resp.Packages = packageReferences(resolved)
 

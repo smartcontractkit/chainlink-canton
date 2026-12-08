@@ -103,7 +103,7 @@ func NewServer(
 		if interactiveSubmission == nil {
 			return nil, fmt.Errorf("receiver check configured but no interactive submission client provided")
 		}
-		s.receiverCheck = newReceiverChecker(logger, interactiveSubmission, *cfg.ReceiverCheck)
+		s.receiverCheck = newReceiverChecker(logger, interactiveSubmission, cfg.CcipOwner, *cfg.ReceiverCheck)
 	}
 
 	// If GlobalTokenSenderReceiver is set in the config, enable the API endpoint and register its template

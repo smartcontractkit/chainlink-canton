@@ -3,6 +3,7 @@ package ccip
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,9 +23,10 @@ import (
 )
 
 const (
-	receiverParty = "receiver::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
-	pkgCore       = "ccip-core-v2"
-	pkgRuntime    = "ccip-runtime-v2"
+	receiverParty  = "receiver::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
+	ccipOwnerParty = "ccipOwner::1220131b86f50178e6f7aabe62ef79e79b4964a526a1c557776409f448cbcd2406ce"
+	pkgCore        = "ccip-core-v2"
+	pkgRuntime     = "ccip-runtime-v2"
 )
 
 func newReceiverCheckClient(t *testing.T, mockInteractive *mocks.MockInteractiveSubmissionServiceClient) oapiCCIP.ClientWithResponsesInterface {
@@ -34,6 +36,7 @@ func newReceiverCheckClient(t *testing.T, mockInteractive *mocks.MockInteractive
 	mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
 
 	server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, mockInteractive, config.CCIPAPIConfig{
+		CcipOwner: ccipOwnerParty,
 		ReceiverCheck: &config.ReceiverCheckConfig{
 			RequiredPackageNames: []string{pkgCore, pkgRuntime},
 		},
@@ -253,6 +256,7 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 		mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 		mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
 		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, mockInteractive, config.CCIPAPIConfig{
+			CcipOwner: ccipOwnerParty,
 			ReceiverCheck: &config.ReceiverCheckConfig{
 				RequiredPackageNames: []string{pkgCore},
 				ResultCacheTTL:       time.Minute,
@@ -284,7 +288,8 @@ func TestServer_PostCCIPReceiverCheck(t *testing.T) {
 }
 
 // reqFor returns a mock argument matcher for a GetPreferredPackagesRequest with
-// the given receiver party and required package names.
+// vetting requirements for the given party (plus the CCIP owner party, which the
+// checker always includes) and the given required package names.
 func reqFor(party string, packageNames ...string) any {
 	return mock.MatchedBy(func(req *interactivev2.GetPreferredPackagesRequest) bool {
 		if len(req.GetPackageVettingRequirements()) != len(packageNames) {
@@ -292,7 +297,10 @@ func reqFor(party string, packageNames ...string) any {
 		}
 		for i, name := range packageNames {
 			reqmt := req.GetPackageVettingRequirements()[i]
-			if reqmt.GetPackageName() != name || len(reqmt.GetParties()) != 1 || reqmt.GetParties()[0] != party {
+			if reqmt.GetPackageName() != name {
+				return false
+			}
+			if !slices.Equal(reqmt.GetParties(), []string{party, ccipOwnerParty}) {
 				return false
 			}
 		}

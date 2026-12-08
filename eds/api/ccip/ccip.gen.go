@@ -78,28 +78,28 @@ type CCIPReceiverCheckRequest struct {
 	Receiver externalRef0.PartyId `json:"receiver"`
 }
 
-// CCIPReceiverCheckResponse The result of the receiver check. `valid` is false if the receiver's hosting
-// participants have not vetted all required packages, or if the receiver party
-// could not be resolved at all.
+// CCIPReceiverCheckResponse The result of the receiver check. `valid` is false if no version of every required
+// package is vetted by all participants hosting either the receiver party or the CCIP
+// owner party, or if the receiver party could not be resolved at all.
 type CCIPReceiverCheckResponse struct {
-	// MissingPackages The required package names that the receiver's hosting participants have
-	// not vetted. Empty when valid is true.
+	// MissingPackages The required package names for which no version is vetted by all participants
+	// hosting the receiver or the CCIP owner party. Empty when valid is true.
 	//
 	//
 	// Example: ["ccip-core-v2","ccip-runtime-v2"]
 	MissingPackages *[]string `json:"missingPackages,omitempty"`
 
-	// Packages The resolved preferred packages (highest version vetted by all of the
-	// receiver's hosting participants) for each required package name that
+	// Packages The resolved preferred packages (the highest version vetted by all participants
+	// hosting the receiver or the CCIP owner party) for each required package name that
 	// could be resolved. Also partially populated when valid is false.
 	Packages *[]PackageReference `json:"packages,omitempty"`
 
 	// Reason Human-readable explanation of why the check failed. Unset when valid is true.
 	//
-	// Example: receiver party is missing required packages: ccip-core-v2, ccip-runtime-v2
+	// Example: no vetted version of required packages [ccip-core-v2, ccip-runtime-v2] is shared by the participants hosting the receiver party and the CCIP owner party
 	Reason *string `json:"reason,omitempty"`
 
-	// Valid Whether the receiver can interact with all required packages.
+	// Valid Whether the receiver can interact with the CCIP contracts through all required packages.
 	Valid bool `json:"valid"`
 }
 
@@ -302,8 +302,10 @@ type ClientInterface interface {
 	// PostCCIPReceiverCheckWithBody performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Best-effort check that a message receiver's hosting participants have vetted the
-	// package names required to interact with CCIP.
+	// Best-effort check that a message receiver can interact with CCIP: a version of
+	// each of the configured required package names must be vetted by all participants
+	// hosting either the receiver party or the CCIP owner party — the same vetting
+	// constraint a message submission applies to its informees.
 	//
 	// Returns 404 if the EDS operator has not configured the receiver check
 	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -313,8 +315,10 @@ type ClientInterface interface {
 	// PostCCIPReceiverCheck performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Best-effort check that a message receiver's hosting participants have vetted the
-	// package names required to interact with CCIP.
+	// Best-effort check that a message receiver can interact with CCIP: a version of
+	// each of the configured required package names must be vetted by all participants
+	// hosting either the receiver party or the CCIP owner party — the same vetting
+	// constraint a message submission applies to its informees.
 	//
 	// Returns 404 if the EDS operator has not configured the receiver check
 	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -424,8 +428,10 @@ func (c *Client) PostCCIPExecute(ctx context.Context, body PostCCIPExecuteJSONRe
 // PostCCIPReceiverCheckWithBody performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
 // with any type of body and a specified content type.
 //
-// Best-effort check that a message receiver's hosting participants have vetted the
-// package names required to interact with CCIP.
+// Best-effort check that a message receiver can interact with CCIP: a version of
+// each of the configured required package names must be vetted by all participants
+// hosting either the receiver party or the CCIP owner party — the same vetting
+// constraint a message submission applies to its informees.
 //
 // Returns 404 if the EDS operator has not configured the receiver check
 // (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -445,8 +451,10 @@ func (c *Client) PostCCIPReceiverCheckWithBody(ctx context.Context, contentType 
 // PostCCIPReceiverCheck performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Best-effort check that a message receiver's hosting participants have vetted the
-// package names required to interact with CCIP.
+// Best-effort check that a message receiver can interact with CCIP: a version of
+// each of the configured required package names must be vetted by all participants
+// hosting either the receiver party or the CCIP owner party — the same vetting
+// constraint a message submission applies to its informees.
 //
 // Returns 404 if the EDS operator has not configured the receiver check
 // (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -816,8 +824,10 @@ type ClientWithResponsesInterface interface {
 	// PostCCIPReceiverCheckWithBodyWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Best-effort check that a message receiver's hosting participants have vetted the
-	// package names required to interact with CCIP.
+	// Best-effort check that a message receiver can interact with CCIP: a version of
+	// each of the configured required package names must be vetted by all participants
+	// hosting either the receiver party or the CCIP owner party — the same vetting
+	// constraint a message submission applies to its informees.
 	//
 	// Returns 404 if the EDS operator has not configured the receiver check
 	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -829,8 +839,10 @@ type ClientWithResponsesInterface interface {
 	// PostCCIPReceiverCheckWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Best-effort check that a message receiver's hosting participants have vetted the
-	// package names required to interact with CCIP.
+	// Best-effort check that a message receiver can interact with CCIP: a version of
+	// each of the configured required package names must be vetted by all participants
+	// hosting either the receiver party or the CCIP owner party — the same vetting
+	// constraint a message submission applies to its informees.
 	//
 	// Returns 404 if the EDS operator has not configured the receiver check
 	// (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -1302,8 +1314,10 @@ func (c *ClientWithResponses) PostCCIPExecuteWithResponse(ctx context.Context, b
 // PostCCIPReceiverCheckWithBodyWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request,
 // with any type of body and a specified content type.
 //
-// Best-effort check that a message receiver's hosting participants have vetted the
-// package names required to interact with CCIP.
+// Best-effort check that a message receiver can interact with CCIP: a version of
+// each of the configured required package names must be vetted by all participants
+// hosting either the receiver party or the CCIP owner party — the same vetting
+// constraint a message submission applies to its informees.
 //
 // Returns 404 if the EDS operator has not configured the receiver check
 // (treated by clients as "not implemented"). Returns 200 with `valid: false`
@@ -1321,8 +1335,10 @@ func (c *ClientWithResponses) PostCCIPReceiverCheckWithBodyWithResponse(ctx cont
 // PostCCIPReceiverCheckWithResponse performs a POST /ccip/v1/global/message/receiverCheck (the `PostCCIPReceiverCheck` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Best-effort check that a message receiver's hosting participants have vetted the
-// package names required to interact with CCIP.
+// Best-effort check that a message receiver can interact with CCIP: a version of
+// each of the configured required package names must be vetted by all participants
+// hosting either the receiver party or the CCIP owner party — the same vetting
+// constraint a message submission applies to its informees.
 //
 // Returns 404 if the EDS operator has not configured the receiver check
 // (treated by clients as "not implemented"). Returns 200 with `valid: false`

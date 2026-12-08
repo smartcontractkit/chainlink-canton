@@ -495,7 +495,7 @@ func TestCCIPExecuteE2E(t *testing.T) {
 		require.NoError(t, err, "receiver check request failed")
 		require.False(t, resp.Valid, "receiver check for unvetted receiver unexpectedly passed")
 		require.NotNil(t, resp.Reason)
-		require.Contains(t, *resp.Reason, "is missing required packages")
+		require.Contains(t, *resp.Reason, "no vetted version of required packages")
 
 		require.NotNil(t, resp.MissingPackages)
 		require.ElementsMatch(t, []string{
