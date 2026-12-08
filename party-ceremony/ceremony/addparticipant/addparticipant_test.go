@@ -705,11 +705,11 @@ func TestAddParticipantSequence_OnlyTheNewParticipantProposesNSD(t *testing.T) {
 	_, err := operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
 		ceremony.CantonDeps{Client: newClient, Logger: logger.Nop()}, input)
 	require.ErrorContains(t, err, "propose-nsd")
-	require.NotErrorIs(t, err, addparticipant.ErrThresholdNotMet, "the new participant's own NSD failure is an error, not pending")
+	require.NotContains(t, err.Error(), addparticipant.ErrThresholdNotMet.Error(), "the new participant's own NSD failure is an error, not pending")
 
 	member := &mockCantonClient{participantID: "p1", state: state}
 	_, err = operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
 		ceremony.CantonDeps{Client: member, Logger: logger.Nop()}, input)
-	require.ErrorIs(t, err, addparticipant.ErrThresholdNotMet)
+	require.ErrorContains(t, err, addparticipant.ErrThresholdNotMet.Error())
 	assert.Zero(t, member.nsdAuthorizeCalls, "an existing member never authorizes the new participant's NSD")
 }
