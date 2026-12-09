@@ -38,21 +38,10 @@ import (
 type ContractConfig struct {
 	Type  config.TokenPoolType
 	Owner types.PARTY
-	// maxHoldings caps the number of holdings returned per response; <= 0 means
-	// config.DefaultTokenPoolMaxHoldings.
+	// maxHoldings caps the number of holdings returned per response; <= 0 means unlimited.
 	maxHoldings       int
 	disclosureFactory factory.DisclosureFactory
 	preapproval       preapprovalFactory
-}
-
-// maxHoldingsOrDefault resolves the configured holdings cap, falling back to the default when
-// unset.
-func (cfg ContractConfig) maxHoldingsOrDefault() int {
-	if cfg.maxHoldings > 0 {
-		return cfg.maxHoldings
-	}
-
-	return config.DefaultTokenPoolMaxHoldings
 }
 
 type Server struct {
@@ -246,7 +235,7 @@ func (s *Server) lockReleaseTokenPoolSend(
 		s.logger.Warn().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("no holdings found for lock release token pool during send")
 	}
 	holdings = s.filterLockedHoldings(holdings)
-	holdings = s.selectSmallestHoldings(holdings, cfg.maxHoldingsOrDefault())
+	holdings = s.selectSmallestHoldings(holdings, cfg.maxHoldings)
 	tokenPoolHoldings := make([]splice_api_token_metadata_v1.AnyValue, len(holdings))
 	disclosedHoldings := make([]oapiCommon.DisclosedContract, len(holdings))
 	for i, holding := range holdings {
@@ -581,7 +570,7 @@ func (s *Server) lockReleaseTokenPoolExecute(
 		disclosedHoldings []oapiCommon.DisclosedContract
 	)
 	if ok {
-		selected, err := s.selectHoldingsForAmount(holdings, targetAmount, cfg.maxHoldingsOrDefault())
+		selected, err := s.selectHoldingsForAmount(holdings, targetAmount, cfg.maxHoldings)
 		if err != nil {
 			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Str("receiver", string(receiver)).Err(err).Msg("critical: failed to select pool holdings for release; the pool cannot fulfill this transfer until its liquidity is consolidated or increased")
 			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "internal server error"})

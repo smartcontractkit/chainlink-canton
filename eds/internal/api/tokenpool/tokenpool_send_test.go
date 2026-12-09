@@ -188,17 +188,22 @@ func TestServer_PostTokenPoolSend_LockRelease(t *testing.T) {
 		},
 	}
 
-	setup := func(t *testing.T) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
+	setupWithCfg := func(t *testing.T, poolCfg config.TokenPoolAPIConfig) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
 		t.Helper()
 		mockACS := mocks.NewMockActiveContractStore(t)
 		mockACS.EXPECT().RegisterTemplates(mock.Anything).Maybe()
 		mockIHS := mocks.NewMockInstrumentHoldingStore(t)
 		mockIHS.EXPECT().RegisterParty(mock.Anything).Maybe()
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockACS, mockIHS, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockACS, mockIHS, poolCfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
 		return mockACS, mockIHS, client
+	}
+	setup := func(t *testing.T) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
+		t.Helper()
+
+		return setupWithCfg(t, cfg)
 	}
 
 	t.Run("Success - with holdings", func(t *testing.T) {
@@ -271,11 +276,48 @@ func TestServer_PostTokenPoolSend_LockRelease(t *testing.T) {
 		// The locked holding must not appear in the token-pool-holdings context either.
 		require.Equal(t, []types.CONTRACT_ID{"unlockedContractId"}, tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData))
 	})
-	t.Run("Success - caps holdings at the configured limit", func(t *testing.T) {
+	t.Run("Success - returns all holdings when the limit is unset", func(t *testing.T) {
 		t.Parallel()
 		mockACS, mockIHS, client := setup(t)
 
-		// 150 holdings; the response must contain only the 100 smallest (default limit).
+		// 150 holdings; unset MaxHoldings means unlimited, so all are returned.
+		holdings := make([]*apiv2.ActiveContract, 0, 150)
+		for i := range 150 {
+			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))
+		}
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(outboundRL.InstanceAddress()).Return(rateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return(holdings, true)
+
+		resp, err := client.PostTokenPoolSendWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolSendRequest{
+			Message: validMessage,
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		require.Len(t, resp.JSON200.DisclosedContracts, 152)
+		holdingCids := tokenPoolHoldingsFromContextData(t, resp.JSON200.ContextData)
+		require.Len(t, holdingCids, 150)
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0000"))
+		require.Contains(t, holdingCids, types.CONTRACT_ID("holding-0149"))
+	})
+	t.Run("Success - caps holdings at the configured limit", func(t *testing.T) {
+		t.Parallel()
+		cappedCfg := config.TokenPoolAPIConfig{
+			TokenPools: map[string]config.TokenPool{
+				"LRPool": {
+					Type:      config.TokenPoolTypeLockRelease,
+					PoolOwner: tokenPoolAddress.Owner(),
+					ContractIdentifier: config.ContractIdentifier{
+						InstanceAddress: tokenPoolAddress.InstanceAddress(),
+					},
+					MaxHoldings: 100,
+				},
+			},
+		}
+		mockACS, mockIHS, client := setupWithCfg(t, cappedCfg)
+
+		// 150 holdings; the response must contain only the 100 smallest.
 		holdings := make([]*apiv2.ActiveContract, 0, 150)
 		for i := range 150 {
 			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))

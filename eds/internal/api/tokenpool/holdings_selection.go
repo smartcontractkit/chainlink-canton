@@ -75,12 +75,13 @@ func holdingContracts(rows []holdingAmount) []*apiv2.ActiveContract {
 	return out
 }
 
-// selectSmallestHoldings returns the smallest maxHoldings holdings (ascending, deterministic).
-// Used on the send path, where no amount needs to be covered but the response must stay bounded.
+// selectSmallestHoldings returns the smallest holdings (ascending, deterministic), capped at
+// maxHoldings when positive; maxHoldings <= 0 means unlimited. Used on the send path, where no
+// amount needs to be covered but the response must stay bounded.
 func (s *Server) selectSmallestHoldings(holdings []*apiv2.ActiveContract, maxHoldings int) []*apiv2.ActiveContract {
 	rows := s.parseHoldingAmounts(holdings, "send")
 	sortHoldingsByAmount(rows, true)
-	if len(rows) > maxHoldings {
+	if maxHoldings > 0 && len(rows) > maxHoldings {
 		s.logger.Warn().Int("holdings", len(rows)).Int("maxHoldings", maxHoldings).Msg("token pool has more holdings than the configured maximum; returning only the smallest holdings")
 		rows = rows[:maxHoldings]
 	}
@@ -88,13 +89,14 @@ func (s *Server) selectSmallestHoldings(holdings []*apiv2.ActiveContract, maxHol
 	return holdingContracts(rows)
 }
 
-// selectHoldingsForAmount picks a bounded set of holdings whose amounts cover target (in the
-// instrument's human decimals). It first accumulates the smallest holdings, minimizing the dust
-// transferred out of the pool. When that needs more than maxHoldings inputs, it retries
-// largest-first so the transfer is fulfilled with as few inputs as possible. If even the
+// selectHoldingsForAmount picks a set of holdings whose amounts cover target (in the instrument's
+// human decimals). It first accumulates the smallest holdings, minimizing the dust transferred out
+// of the pool. Under a positive maxHoldings cap, when that needs more than maxHoldings inputs, it
+// retries largest-first so the transfer is fulfilled with as few inputs as possible; if even the
 // maxHoldings largest holdings do not cover target, it returns an error: the pool's liquidity is
 // too fragmented (or too small) to fulfill the transfer within the input limit, which EDS cannot
-// self-heal.
+// self-heal. maxHoldings <= 0 means unlimited: the smallest-first pass covers the target with no
+// input cap, and an error means the pool's total liquidity is too small.
 func (s *Server) selectHoldingsForAmount(holdings []*apiv2.ActiveContract, target *big.Rat, maxHoldings int) ([]*apiv2.ActiveContract, error) {
 	if target == nil || target.Sign() <= 0 {
 		return []*apiv2.ActiveContract{}, nil
@@ -110,12 +112,18 @@ func (s *Server) selectHoldingsForAmount(holdings []*apiv2.ActiveContract, targe
 		sum.Add(sum, row.amount)
 		picked++
 		if sum.Cmp(target) >= 0 {
-			if picked <= maxHoldings {
+			if maxHoldings <= 0 || picked <= maxHoldings {
 				return holdingContracts(rows[:picked]), nil
 			}
 
 			break
 		}
+	}
+
+	// Unlimited: the smallest-first pass ran through the whole pool without covering the target,
+	// so no subset can either.
+	if maxHoldings <= 0 {
+		return nil, fmt.Errorf("token pool holdings cannot fulfill the transfer amount %s (total available: %s across %d holdings); the pool's liquidity must be increased by the operator", target.RatString(), sum.RatString(), len(rows))
 	}
 
 	// The smallest holdings did not cover the target within the input limit: take the largest

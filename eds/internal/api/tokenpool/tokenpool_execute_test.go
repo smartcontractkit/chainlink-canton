@@ -147,17 +147,22 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 	require.NoError(t, err)
 	noTokenEncodedMessage := hex.EncodeToString(noTokenEncodedBytes)
 
-	setup := func(t *testing.T) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
+	setupWithCfg := func(t *testing.T, poolCfg config.TokenPoolAPIConfig) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
 		t.Helper()
 		mockACS := mocks.NewMockActiveContractStore(t)
 		mockACS.EXPECT().RegisterTemplates(mock.Anything).Maybe()
 		mockIHS := mocks.NewMockInstrumentHoldingStore(t)
 		mockIHS.EXPECT().RegisterParty(mock.Anything).Maybe()
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockACS, mockIHS, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockACS, mockIHS, poolCfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
 		return mockACS, mockIHS, client
+	}
+	setup := func(t *testing.T) (*mocks.MockActiveContractStore, *mocks.MockInstrumentHoldingStore, oapiTokenPool.ClientWithResponsesInterface) {
+		t.Helper()
+
+		return setupWithCfg(t, cfg)
 	}
 
 	t.Run("Success - WaitForFinality", func(t *testing.T) {
@@ -420,7 +425,19 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 
 	t.Run("Failure - holdings cannot cover the transfer amount within the limit", func(t *testing.T) {
 		t.Parallel()
-		mockACS, mockIHS, client := setup(t)
+		cappedCfg := config.TokenPoolAPIConfig{
+			TokenPools: map[string]config.TokenPool{
+				"LRPool": {
+					Type:      config.TokenPoolTypeLockRelease,
+					PoolOwner: tokenPoolAddress.Owner(),
+					ContractIdentifier: config.ContractIdentifier{
+						InstanceAddress: tokenPoolAddress.InstanceAddress(),
+					},
+					MaxHoldings: 100,
+				},
+			},
+		}
+		mockACS, mockIHS, client := setupWithCfg(t, cappedCfg)
 
 		// 150 holdings of 1 each cannot cover 150 holding units (message amount 150 * 10^10
 		// at the pool's 18 decimals) within the 100-holding limit.
@@ -435,6 +452,42 @@ func TestServer_PostTokenPoolExecute_LockRelease(t *testing.T) {
 			Finality:            protocol.FinalityWaitForFinality,
 			TokenTransfer: &protocol.TokenTransfer{
 				Amount:                 new(big.Int).Mul(big.NewInt(150), new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil)),
+				DestTokenAddress:       encodedInstrumentId[:],
+				DestTokenAddressLength: 32,
+			},
+		}
+		messageBytes, err := message.Encode()
+		require.NoError(t, err)
+
+		mockACS.EXPECT().Get(tokenPoolAddress.InstanceAddress()).Return(tokenPoolActiveContract, true)
+		mockACS.EXPECT().Get(inboundRL.InstanceAddress()).Return(inboundRateLimiterContract, true)
+		mockIHS.EXPECT().GetHolding(types.PARTY(tokenPoolAddress.Owner()), instrumentId).Return(holdings, true)
+
+		resp, err := client.PostTokenPoolExecuteWithResponse(t.Context(), tokenPoolAddress.InstanceAddress().Hex(), oapiTokenPool.TokenPoolExecuteRequest{
+			EncodedMessage: hex.EncodeToString(messageBytes),
+		})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusInternalServerError, resp.StatusCode(), "unexpected response code, response: %s", string(resp.Body))
+		require.Equal(t, "internal server error", resp.JSON500.Error)
+	})
+
+	t.Run("Failure - holdings cannot cover the transfer amount with unlimited holdings", func(t *testing.T) {
+		t.Parallel()
+		mockACS, mockIHS, client := setup(t)
+
+		// 150 holdings of 1 each cannot cover 200 holding units (message amount 200 * 10^10 at
+		// the pool's 18 decimals) even with no holding limit.
+		holdings := make([]*apiv2.ActiveContract, 0, 150)
+		for i := range 150 {
+			holdings = append(holdings, newHoldingContract(fmt.Sprintf("holding-%04d", i), types.PARTY(tokenPoolAddress.Owner()), instrumentId, "1", nil))
+		}
+
+		message := protocol.Message{
+			SourceChainSelector: protocol.ChainSelector(123),
+			DestChainSelector:   protocol.ChainSelector(456),
+			Finality:            protocol.FinalityWaitForFinality,
+			TokenTransfer: &protocol.TokenTransfer{
+				Amount:                 new(big.Int).Mul(big.NewInt(200), new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil)),
 				DestTokenAddress:       encodedInstrumentId[:],
 				DestTokenAddressLength: 32,
 			},
