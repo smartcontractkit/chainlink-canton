@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -45,7 +47,23 @@ type mockState struct {
 	kmsRegistrations int
 	nsdProposed      bool // true after NSD is proposed
 	addCallCount     int  // incremented by each AddTransactions call
-	authorizePostDNS int  // incremented by Authorize calls after DNS is submitted
+	proposedDNS      *protov30.DecentralizedNamespaceDefinition
+	authorizePostDNS int // incremented by Authorize calls after DNS is submitted
+}
+
+// onDNSProposed records the definition a DNS proposal carries, so GetDNS can
+// report it as active once the proposal is submitted, as Canton would.
+func (s *mockState) onDNSProposed(dns *protov30.DecentralizedNamespaceDefinition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proposedDNS = dns
+}
+
+func (s *mockState) lastProposedDNS() *protov30.DecentralizedNamespaceDefinition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.proposedDNS
 }
 
 func (s *mockState) onKeyGenerated() {
@@ -111,6 +129,9 @@ func (s *mockState) p2pSubmitted() bool {
 type mockCantonClient struct {
 	participantID string
 	state         *mockState
+	// nsdAuthorizeErr fails NamespaceDelegation Authorize calls on this client.
+	nsdAuthorizeErr   error
+	nsdAuthorizeCalls int
 }
 
 func (m *mockCantonClient) GetParticipantUID(_ context.Context) (string, error) {
@@ -164,6 +185,15 @@ func (m *mockCantonClient) GetNamespaceKeyName(_ context.Context, _ string, _ []
 }
 
 func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *protov30.TopologyMapping, _ string, _ bool, _ ...string) (*protov30.SignedTopologyTransaction, error) {
+	if mapping.GetNamespaceDelegation() != nil {
+		m.nsdAuthorizeCalls++
+		if m.nsdAuthorizeErr != nil {
+			return nil, m.nsdAuthorizeErr
+		}
+	}
+	if dns := mapping.GetDecentralizedNamespaceDefinition(); dns != nil && m.state != nil {
+		m.state.onDNSProposed(dns)
+	}
 	// Track NSD proposals from the new participant.
 	if m.state != nil {
 		if _, ok := mapping.GetMapping().(*protov30.TopologyMapping_NamespaceDelegation); ok {
@@ -173,11 +203,19 @@ func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *
 			m.state.onP2PAuthorize()
 		}
 	}
-	payload, _ := proto.Marshal(mapping)
-	raw := sha256.Sum256(append(payload, byte(serial)))
+	inner, _ := proto.Marshal(&protov30.TopologyTransaction{
+		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
+		Serial:    serial,
+		Mapping:   mapping,
+	})
+	// Canton wraps the transaction in its versioned envelope.
+	raw, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: inner},
+		Version: 30,
+	})
 
 	return &protov30.SignedTopologyTransaction{
-		Transaction: raw[:],
+		Transaction: raw,
 		Proposal:    true,
 	}, nil
 }
@@ -227,6 +265,15 @@ func (m *mockCantonClient) P2PExists(_ context.Context, _ string, _ string) (boo
 // 2-owner state; after SubmitAddDNSOp it returns a 3-owner state.
 func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string) (*client.DNSState, error) {
 	if m.state != nil && m.state.dnsSubmitted() {
+		if dns := m.state.lastProposedDNS(); dns != nil {
+			return &client.DNSState{
+				DecentralizedNamespace: namespace,
+				Owners:                 dns.GetOwners(),
+				Threshold:              dns.GetThreshold(),
+				Serial:                 2,
+			}, nil
+		}
+
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{"fp-owner-p1", "fp-owner-p2", testNewNSFP},
@@ -639,4 +686,30 @@ func TestSignAddDNSProposalOp_ParticipantMismatch(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "participant ID mismatch")
+}
+
+// TestAddParticipantSequence_OnlyTheNewParticipantProposesNSD checks that an
+// NSD failure on the new participant's node stops its run, and that an
+// existing member resuming before the NSD is visible waits instead of
+// authorizing the delegation itself.
+func TestAddParticipantSequence_OnlyTheNewParticipantProposesNSD(t *testing.T) {
+	t.Parallel()
+	sharedReporter := operations.NewMemoryReporter()
+	state := &mockState{}
+	newBundle := func() operations.Bundle {
+		return operations.NewBundle(t.Context, logger.Nop(), sharedReporter)
+	}
+	input := baseInput()
+
+	newClient := &mockCantonClient{participantID: testNewUID, state: state, nsdAuthorizeErr: errors.New("authorize failed")}
+	_, err := operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
+		ceremony.CantonDeps{Client: newClient, Logger: logger.Nop()}, input)
+	require.ErrorContains(t, err, "propose-nsd")
+	require.NotContains(t, err.Error(), addparticipant.ErrThresholdNotMet.Error(), "the new participant's own NSD failure is an error, not pending")
+
+	member := &mockCantonClient{participantID: "p1", state: state}
+	_, err = operations.ExecuteSequence(newBundle(), addparticipant.AddParticipantSequence,
+		ceremony.CantonDeps{Client: member, Logger: logger.Nop()}, input)
+	require.ErrorContains(t, err, addparticipant.ErrThresholdNotMet.Error())
+	assert.Zero(t, member.nsdAuthorizeCalls, "an existing member never authorizes the new participant's NSD")
 }
