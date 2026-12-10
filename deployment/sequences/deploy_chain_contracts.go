@@ -296,8 +296,8 @@ var DeployChainContracts = operations.NewSequence(
 		// requirements, so the defaults below are inert.
 		deployGlobalTokenSenderReceiverReport, err := operations.ExecuteOperation(b, global_token_sender_receiver.Deploy, deps, contract.DeployInput[globaltokensenderreceiver.GlobalTokenSenderReceiver]{
 			Template: globaltokensenderreceiver.GlobalTokenSenderReceiver{
-				Owner:                  types.PARTY(input.OwnerParty),
-				Observers:              []types.PARTY{types.PARTY(input.CCIPOwnerParty)},
+				Owner:                  types.PARTY(input.CCIPOwnerParty),
+				Observers:              nil,
 				RequiredCCVs:           nil,
 				OptionalCCVs:           nil,
 				OptionalThreshold:      0,
