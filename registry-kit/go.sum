@@ -694,8 +694,8 @@ github.com/smartcontractkit/chainlink-common v0.11.2-0.20261117180805-a2fb88ff37
 github.com/smartcontractkit/chainlink-common v0.11.2-0.20261117180805-a2fb88ff3710/go.mod h1:DgO1pEniaA/K6rG8cVjiox44HrCzfeVXV+f1nx0KteE=
 github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261106154152-9426766b30a9 h1:rs2zmGoDw4AHaJ2Y76J46slPPE3iL801sWPgOTCyDZc=
 github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261106154152-9426766b30a9/go.mod h1:Scyk7O80fde5rJF3Ty3fEE3xiS6j84eWbu8/2gl3pIY=
-github.com/smartcontractkit/chainlink-deployments-framework v0.131.0 h1:UAGe1mMwbdHgU3bl6R0k5W1EKBBDYUiJFxN3dgxqhXU=
-github.com/smartcontractkit/chainlink-deployments-framework v0.131.0/go.mod h1:S6npzCWiQCqCvfGHP33VXJASllAzeQt7z4j6wu3foPM=
+github.com/smartcontractkit/chainlink-deployments-framework v0.132.0 h1:DvQj4LjNfH17MwwV/XCrpMNDg3lMHS++soSYeVA7yGI=
+github.com/smartcontractkit/chainlink-deployments-framework v0.132.0/go.mod h1:S6npzCWiQCqCvfGHP33VXJASllAzeQt7z4j6wu3foPM=
 github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261103151748-aa8c64acc53c h1:vt2LhimyZm6zPN46kGKlaRUmIiVbv+8VrPT7Hh4raAI=
 github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261103151748-aa8c64acc53c/go.mod h1:/i8hjTPFdVWHiY+QjeSiVS2Z3GB3WAZznGgXHstC02E=
 github.com/smartcontractkit/chainlink-protos/job-distributor v0.20.0 h1:+KOmrq2mAgfKvEvBa89WzzdbX7InVDCZ8HJWix1/5f4=
