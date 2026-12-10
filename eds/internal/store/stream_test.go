@@ -250,7 +250,7 @@ func TestStreamFailsImmediatelyOnOversizedUpdate(t *testing.T) {
 
 	err := s.stream(context.Background(), 0, FiltersByParty{}, cfg, nil, nil, nil)
 	require.Error(t, err)
-	assert.ErrorIs(t, err, errTooLargeRecv)
+	require.ErrorIs(t, err, errTooLargeRecv)
 	assert.Contains(t, err.Error(), "exceeds the configured gRPC receive limit")
 	assert.Contains(t, err.Error(), "increase node.max_grpc_recv_msg_size_bytes", "the failure must name the configuration knob")
 	assert.Equal(t, int32(1), calls.Load(), "the overflow is not retryable: no reconnect may be attempted")
@@ -290,7 +290,7 @@ func TestStreamFailsImmediatelyOnDelayedOversizedUpdate(t *testing.T) {
 	err := s.stream(ctx, 0, FiltersByParty{}, cfg, nil, nil, nil)
 	require.Error(t, err)
 	require.NotErrorIs(t, err, context.DeadlineExceeded, "must not retry until the test timeout")
-	assert.ErrorIs(t, err, errTooLargeRecv)
+	require.ErrorIs(t, err, errTooLargeRecv)
 	assert.Contains(t, err.Error(), "exceeds the configured gRPC receive limit")
 	assert.Equal(t, int32(1), calls.Load(), "the live incarnation must fail closed instead of reconnecting forever")
 }
