@@ -15,6 +15,10 @@ import (
 	"github.com/smartcontractkit/chainlink-canton/contracts/v2"
 )
 
+// DefaultReceiverCheckResultCacheTTL is the default memoization duration for
+// receiver check results when ReceiverCheckConfig.ResultCacheTTL is unset.
+const DefaultReceiverCheckResultCacheTTL = 5 * time.Minute
+
 func DefaultConfig() *Config {
 	return &Config{
 		ChainSelector: "",
@@ -95,6 +99,10 @@ type CCIPAPIConfig struct {
 	// Optional: if not set, the CCIP API will not serve the API endpoint.
 	GlobalTokenSenderReceiver ContractIdentifier `toml:"global_token_sender_receiver,omitempty" validate:"omitempty"`
 
+	// ReceiverCheck optionally enables the receiver vetting check endpoint. When
+	// unset, the endpoint is not served (clients treat this as "not implemented").
+	ReceiverCheck *ReceiverCheckConfig `toml:"receiver_check" validate:"omitnil"`
+
 	// FeeTokens configures the supported fee tokens, keyed by an alias that uniquely identifies
 	// the fee token within this config. A fee token itself is uniquely identified by the
 	// combination of its token id and admin party.
@@ -102,6 +110,30 @@ type CCIPAPIConfig struct {
 	// disclosures for the fee token, otherwise clients have to get these from the
 	// TransferFactory API themselves.
 	FeeTokens map[string]FeeToken `toml:"fee_tokens" validate:"dive"`
+}
+
+// ReceiverCheckConfig configures the CCIP API's receiver vetting check, a best-effort
+// check that a message receiver's hosting participants have vetted the packages
+// required to interact with CCIP, so that senders on other chains can be warned
+// before sending (and potentially sticking) a message/token transfer to them.
+type ReceiverCheckConfig struct {
+	// RequiredPackageNames are the package names that a receiver's hosting
+	// participants must have vetted (any version) to be considered able to
+	// interact with CCIP.
+	RequiredPackageNames []string `toml:"required_package_names" validate:"required,min=1"`
+
+	// SynchronizerID optionally restricts the vetting check to a single synchronizer.
+	// If unset, the vetting states of all synchronizers the EDS node is connected to
+	// are considered.
+	SynchronizerID string `toml:"synchronizer_id" validate:"omitempty"`
+
+	// ResultCacheTTL is how long a receiver check result is memoized before the
+	// check is performed again. Negative values are invalid. Zero defaults to
+	// DefaultReceiverCheckResultCacheTTL.
+	// In TOML it can be specified either as a Go duration string (e.g. "5m",
+	// "30s", "1h" - see time.ParseDuration) or as a raw integer nanosecond count
+	// (e.g. 300000000000 for 5m).
+	ResultCacheTTL time.Duration `toml:"result_cache_ttl" validate:"gte=0"`
 }
 
 // FeeToken configures a token that can be used to pay CCIP message fees.
