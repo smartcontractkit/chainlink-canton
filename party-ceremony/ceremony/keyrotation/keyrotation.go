@@ -182,19 +182,34 @@ var KeyRotationSequence = operations.NewSequence(
 		if in.RotateNamespaceKey {
 			out.State.Phase = PhaseNSD
 
-			// Step 3: Propose NSD for new namespace key (target only).
-			_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
-				ParticipantID:  in.TargetParticipantID,
-				SigningKeyB64:  rotatedKeys.NewNamespaceKeyB64,
-				Namespace:      rotatedKeys.NewNamespaceFingerprint,
-				SynchronizerID: in.SynchronizerID,
-			})
-			if err != nil {
-				deps.Logger.Infow("Rotated NSD proposal pending",
-					"target", in.TargetParticipantID, "err", err)
+			// Step 3: Propose NSD for new namespace key (target only). Everyone
+			// else waits for it to become visible instead of authorizing a
+			// delegation from the reports.
+			runnerUID, uidErr := deps.Client.GetParticipantUID(ctx)
+			if uidErr != nil {
+				return out, fmt.Errorf("fetching runner participant UID: %w", uidErr)
+			}
+			if runnerUID == in.TargetParticipantID {
+				_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
+					ParticipantID:  in.TargetParticipantID,
+					SigningKeyB64:  rotatedKeys.NewNamespaceKeyB64,
+					Namespace:      rotatedKeys.NewNamespaceFingerprint,
+					SynchronizerID: in.SynchronizerID,
+				})
+				if err != nil {
+					return out, fmt.Errorf("propose-rotated-nsd: %w", err)
+				}
+			} else {
+				exists, qErr := deps.Client.NSDExists(ctx, rotatedKeys.NewNamespaceFingerprint, in.SynchronizerID)
+				if qErr != nil {
+					return out, fmt.Errorf("checking rotated NSD: %w", qErr)
+				}
+				if !exists {
+					deps.Logger.Infow("Rotated NSD proposal pending", "target", in.TargetParticipantID)
 
-				return out, fmt.Errorf("%w: target participant has not proposed rotated NSD yet",
-					ErrThresholdNotMet)
+					return out, fmt.Errorf("%w: target participant has not proposed rotated NSD yet",
+						ErrThresholdNotMet)
+				}
 			}
 			out.State.NSDProposed = true
 
