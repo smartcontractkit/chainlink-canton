@@ -135,7 +135,14 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 		middleware.RequestSizeLimiterMiddleware(cfg.Server.MaxRequestSizeBytes),
 	)
 
-	errChan := make(chan error)
+	// errChan carries fatal errors from the background services (stores, pool discovery,
+	// HTTP server) to the selects below. It must be buffered so the FIRST fatal error
+	// remains available until a select consumes it: a service failing while no select is
+	// receiving (e.g. an oversized ledger update failing a store right after the
+	// goroutines are started, before the startup select is reached) would otherwise have
+	// its error dropped by the non-blocking send, leaving EDS hanging on startup (the
+	// backfill wait never completes) or serving stale data without any fatal signal.
+	errChan := make(chan error, 1)
 	var globalAddressFilters []global.InstanceAddressFilter
 	var poolDiscoveryService *PoolDiscoveryService
 
@@ -187,11 +194,7 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 				backfillWaitGroup.Done()
 			}))
 			if err != nil {
-				select {
-				case errChan <- fmt.Errorf("failed to run instrument holding store: %w", err):
-				default:
-					logger.Warn().Err(err).Msg("Instrument holding store encountered an error that could not be handled, likely due to a pending shutdown.")
-				}
+				reportServiceError(errChan, fmt.Errorf("failed to run instrument holding store: %w", err), "Instrument holding store", logger)
 			}
 		}(errChan)
 	}
@@ -227,21 +230,13 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 				go func() {
 					logger.Info().Msg("starting pool discovery service")
 					if err := poolDiscoveryService.Watch(ctx); err != nil {
-						select {
-						case errChan <- fmt.Errorf("pool discovery service error: %w", err):
-						default:
-							logger.Warn().Err(err).Msg("Pool discovery service encountered an error that could not be handled, likely due to a pending shutdown.")
-						}
+						reportServiceError(errChan, fmt.Errorf("pool discovery service error: %w", err), "Pool discovery service", logger)
 					}
 				}()
 			}
 		}))
 		if err != nil {
-			select {
-			case errChan <- fmt.Errorf("failed to run active contract store: %w", err):
-			default:
-				logger.Warn().Err(err).Msg("Active contract store encountered an error that could not be handled, likely due to a pending shutdown.")
-			}
+			reportServiceError(errChan, fmt.Errorf("failed to run active contract store: %w", err), "Active contract store", logger)
 		}
 	}(errChan)
 
@@ -278,12 +273,8 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 	// Run server in the background
 	go func() {
 		logger.Info().Msg("starting server")
-		if s.ListenAndServe() != nil {
-			select {
-			case errChan <- fmt.Errorf("failed to run server: %w", err):
-			default:
-				logger.Warn().Err(err).Msg("HTTP server encountered an error that could not be handled, likely due to a pending shutdown.")
-			}
+		if serveErr := s.ListenAndServe(); serveErr != nil {
+			reportServiceError(errChan, fmt.Errorf("failed to run server: %w", serveErr), "HTTP server", logger)
 		}
 	}()
 
@@ -313,5 +304,18 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 		logger.Info().Msg("Server shutdown complete.")
 
 		return ctx.Err()
+	}
+}
+
+// reportServiceError reports a terminal error from a RunEDS background service. The send
+// is non-blocking so a service never leaks a goroutine after RunEDS has returned; the
+// error channel is buffered, so the first fatal error is reliably kept for RunEDS's
+// selects even when it is raised while no select is receiving (the startup race), and
+// only superseded errors are dropped with a warning.
+func reportServiceError(errChan chan<- error, err error, component string, logger zerolog.Logger) {
+	select {
+	case errChan <- err:
+	default:
+		logger.Warn().Err(err).Msg(component + " encountered an error that could not be handled, likely due to a pending shutdown.")
 	}
 }
