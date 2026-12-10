@@ -17,6 +17,13 @@ packages:
       UpdateServiceClient:
         config:
           filename: "mock_UpdateServiceClient.go"
+  github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/interactive:
+    interfaces:
+      InteractiveSubmissionServiceClient:
+        config:
+          dir: ./eds/internal/mocks/
+          structname: MockInteractiveSubmissionServiceClient
+          filename: "mock_InteractiveSubmissionServiceClient.go"
   google.golang.org/grpc:
     interfaces:
       ServerStreamingClient:

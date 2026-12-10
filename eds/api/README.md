@@ -22,6 +22,41 @@ The Global Canton CCIP API provides endpoints for users to query explicit disclo
 
 This API is only run by Chainlink Labs, and is made available for all users.
 
+#### Receiver Check
+
+> Endpoint: `POST /ccip/v1/global/message/receiverCheck`
+
+This endpoint performs a best-effort check that a message receiver can interact with CCIP:
+a version of each of the configured required package names (see `[ccip_api.receiver_check]`
+in the EDS config) must be vetted by all participants hosting either the receiver party or
+the CCIP owner party — the same vetting constraint a message submission applies to its
+informees. Transporter and other senders can call this endpoint before sending a
+message/token transfer to Canton, to warn users when the receiver would be unable to
+execute the message (potentially sticking funds).
+
+Including the CCIP owner party makes the verdict independent of which EDS instance serves
+the check, and of per-validator vetting differences within the CCIP owner's own validators
+(e.g. during an upgrade).
+
+The check resolves the preferred packages for the configured required package names against
+the receiver party via the `InteractiveSubmissionService.GetPreferredPackages` Ledger API.
+Results are memoized (default 5 minutes), as the check actively reaches out to the EDS
+node's participant.
+
+The response contains:
+
+- `valid`: whether the receiver can interact with the CCIP contracts through all required packages
+- `packages`: the resolved preferred packages (name + version) for each required package name
+  that could be resolved; partially populated when `valid` is false
+- `missingPackages`: the required package names for which no commonly-vetted version exists
+  across the participants hosting the receiver or the CCIP owner party
+- `reason`: a human-readable explanation when `valid` is false
+
+**Note**: This endpoint is optional. If the EDS operator has not configured the receiver check,
+the endpoint returns `404`, which clients should treat as "not implemented" (non-blocking).
+Similarly, `500` responses mean the check could not be performed (e.g. the EDS node's
+participant is unreachable), not that the check failed.
+
 #### PerPartyRouterFactory
 
 > Endpoint: `POST /ccip/v1/global/perPartyRouter/factory`
