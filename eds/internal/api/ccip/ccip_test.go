@@ -81,7 +81,6 @@ func TestServer_GetTokenSenderReceiver(t *testing.T) {
 
 		globalTokenSenderReceiver := globaltokensenderreceiver.GlobalTokenSenderReceiver{
 			InstanceId:             types.TEXT(globalTokenSenderReceiverAddress.InstanceID()),
-			CcipOwner:              types.PARTY(globalTokenSenderReceiverAddress.Owner()),
 			Owner:                  types.PARTY(globalTokenSenderReceiverAddress.Owner()),
 			Observers:              nil,
 			ReceiverFinalityConfig: ccipcodec.FinalityConfig{WaitForFinality: &types.UNIT{}},

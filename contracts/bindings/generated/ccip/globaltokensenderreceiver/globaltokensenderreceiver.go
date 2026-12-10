@@ -28,7 +28,7 @@ var (
 
 const (
 	PackageName = "ccip-global-token-sender-receiver-v1"
-	PackageID   = "ead16c11f87205752228900c9751b5f88da987b983d38eb278f5c08cb6c69b08"
+	PackageID   = "6e1542913d18728b92d3f64839c2d5bac748ae61d3e9f8d48ef0337a548deb2f"
 	SDKVersion  = "3.4.11"
 )
 
@@ -288,7 +288,6 @@ func (t *GetRequiredCCVsForSend) UnmarshalHex(data string) error {
 // GlobalTokenSenderReceiver is a Template type
 type GlobalTokenSenderReceiver struct {
 	InstanceId             types.TEXT                        `json:"instanceId"`
-	CcipOwner              types.PARTY                       `json:"ccipOwner"`
 	Owner                  types.PARTY                       `json:"owner"`
 	Observers              []types.PARTY                     `json:"observers"`
 	RequiredCCVs           []chainlinkapi.RawInstanceAddress `json:"requiredCCVs"`
@@ -313,9 +312,6 @@ func (t GlobalTokenSenderReceiver) CreateCommand() *model.CreateCommand {
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["instanceId"] = string(t.InstanceId)
-
-	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
-	args["ccipOwner"] = t.CcipOwner.ToMap()
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["owner"] = t.Owner.ToMap()
@@ -365,9 +361,6 @@ func (t GlobalTokenSenderReceiver) CreateCommandWithPackageID(packageID string) 
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["instanceId"] = string(t.InstanceId)
-
-	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
-	args["ccipOwner"] = t.CcipOwner.ToMap()
 
 	// IMPORTANT: always include non-optional fields (GENMAP/MAP/LIST/[] etc), even if empty
 	args["owner"] = t.Owner.ToMap()

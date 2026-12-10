@@ -850,7 +850,6 @@ mkPerPartyRouterFactoryContract ccipOwner params = CCIP.RuntimeV2.PerPartyRouter
 mkGlobalTokenSenderReceiverContract : Party -> DeployGlobalTokenSenderReceiverParams -> CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver
 mkGlobalTokenSenderReceiverContract ccipOwner params = CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver with
     instanceId = params.instanceId
-    ccipOwner = ccipOwner
     owner = ccipOwner
     observers = params.observers
     requiredCCVs = params.requiredCCVs

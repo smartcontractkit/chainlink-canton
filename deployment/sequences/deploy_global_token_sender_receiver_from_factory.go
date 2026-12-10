@@ -55,7 +55,6 @@ var DeployGlobalTokenSenderReceiverFromFactory = operations.NewSequence(
 		deployReport, err := operations.ExecuteOperation(b, factoryops.DeployGlobalTokenSenderReceiver, deps, newChoiceInput(factoryRaw, factorybindings.DeployGlobalTokenSenderReceiver{
 			Contract: globaltokensenderreceiver.GlobalTokenSenderReceiver{
 				InstanceId:             types.TEXT(instanceID),
-				CcipOwner:              ccipOwnerParty,
 				Owner:                  ccipOwnerParty,
 				Observers:              nil,
 				RequiredCCVs:           nil,

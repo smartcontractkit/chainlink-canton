@@ -166,7 +166,6 @@ setup prefix = do
     globalContract <- submit ccipOwner do
         createCmd CCIP.GlobalTokenSenderReceiver.GlobalTokenSenderReceiver with
             instanceId = globalInstanceId
-            ccipOwner = ccipOwner
             owner = ccipOwner
             observers = []
             requiredCCVs = []

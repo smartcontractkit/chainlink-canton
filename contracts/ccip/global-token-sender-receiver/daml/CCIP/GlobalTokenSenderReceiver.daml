@@ -81,7 +81,6 @@ validateCCVFeeQuote expectedCCV quote =
 template GlobalTokenSenderReceiver
     with
         instanceId : Text
-        ccipOwner : Party
         owner : Party
         observers : [Party]
         -- Receiver-side policy, baked in at deployment. Inert for token-only
@@ -533,7 +532,7 @@ template GlobalTokenSenderReceiver
 
         interface instance CCIP.UserV1.Sender.ICCIPSender for GlobalTokenSenderReceiver where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
-                owner = ccipOwner
+                owner = owner
                 instanceId = instanceId
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
@@ -568,7 +567,7 @@ template GlobalTokenSenderReceiver
 
         interface instance CCIP.UserV1.Receiver.ICCIPReceiver for GlobalTokenSenderReceiver where
             view = CCIP.UserV1.Receiver.ICCIPReceiverView with
-                owner = ccipOwner
+                owner = owner
                 instanceId = instanceId
                 requiredCCVs = requiredCCVs
                 receiverFinalityConfig = receiverFinalityConfig
