@@ -259,7 +259,7 @@ func LedgerQueryParties(participant canton.Participant) []string {
 
 // filtersByPartyForTemplate builds a FiltersByParty map with the same template filter on each party.
 // GetActiveContracts returns the union of active contracts visible to any listed party.
-func filtersByPartyForTemplate(parties []string, packageID, moduleName, entityName string) map[string]*apiv2.Filters {
+func filtersByPartyForTemplate(parties []string, packageID, moduleName, entityName string, includeCreatedEventBlob bool) map[string]*apiv2.Filters {
 	templateFilters := &apiv2.Filters{
 		Cumulative: []*apiv2.CumulativeFilter{
 			{
@@ -270,7 +270,7 @@ func filtersByPartyForTemplate(parties []string, packageID, moduleName, entityNa
 							ModuleName: moduleName,
 							EntityName: entityName,
 						},
-						IncludeCreatedEventBlob: true,
+						IncludeCreatedEventBlob: includeCreatedEventBlob,
 					},
 				},
 			},
@@ -296,6 +296,19 @@ func filtersByPartyForTemplate(parties []string, packageID, moduleName, entityNa
 // contract matches the same instance address. The ActiveContract includes CreatedEventBlob when
 // the template filter requests it (required for explicit disclosures on submit).
 func FindActiveContractByInstanceAddress(ctx context.Context, stateService apiv2.StateServiceClient, parties []string, templateId string, instanceAddress contracts.InstanceAddress) (*apiv2.ActiveContract, error) {
+	return findActiveContractByInstanceAddress(ctx, stateService, parties, templateId, instanceAddress, true)
+}
+
+// FindActiveContractByInstanceAddressWithoutCreatedEventBlob behaves like
+// FindActiveContractByInstanceAddress but does not request the raw CreatedEventBlob, roughly
+// halving the response size for large contracts. Use it when the result is only inspected
+// (create arguments, signatories) and never submitted for an exercise: submissions need the
+// blob to build explicit disclosures.
+func FindActiveContractByInstanceAddressWithoutCreatedEventBlob(ctx context.Context, stateService apiv2.StateServiceClient, parties []string, templateId string, instanceAddress contracts.InstanceAddress) (*apiv2.ActiveContract, error) {
+	return findActiveContractByInstanceAddress(ctx, stateService, parties, templateId, instanceAddress, false)
+}
+
+func findActiveContractByInstanceAddress(ctx context.Context, stateService apiv2.StateServiceClient, parties []string, templateId string, instanceAddress contracts.InstanceAddress, includeCreatedEventBlob bool) (*apiv2.ActiveContract, error) {
 	if len(parties) == 0 {
 		return nil, fmt.Errorf("at least one query party is required")
 	}
@@ -314,7 +327,7 @@ func FindActiveContractByInstanceAddress(ctx context.Context, stateService apiv2
 	activeContractsResp, err := stateService.GetActiveContracts(ctx, &apiv2.GetActiveContractsRequest{
 		ActiveAtOffset: ledgerEndResp.GetOffset(),
 		EventFormat: &apiv2.EventFormat{
-			FiltersByParty: filtersByPartyForTemplate(parties, packageID, moduleName, entityName),
+			FiltersByParty: filtersByPartyForTemplate(parties, packageID, moduleName, entityName, includeCreatedEventBlob),
 			Verbose:        true,
 		},
 	})
