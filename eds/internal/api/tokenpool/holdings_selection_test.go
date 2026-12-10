@@ -160,6 +160,15 @@ func TestTransferTargetAmount(t *testing.T) {
 	// The test pool is configured with 18 decimals: 100 smallest units -> 100/10^10 holding units.
 	require.Equal(t, "1/100000000", transferTargetAmount(big.NewInt(100), 18, 18).RatString())
 
+	// Scaling down truncates at the raw Numeric-0 granularity, exactly like the on-chain
+	// conversion: 10^18+1 @ source 18, pool 10 consumes exactly 1 holding unit - a pool with
+	// exactly sufficient liquidity must satisfy the selection.
+	require.Equal(t, "1", transferTargetAmount(new(big.Int).Add(tenPow(18), big.NewInt(1)), 10, 18).RatString())
+	require.Equal(t, "3/10", transferTargetAmount(new(big.Int).Mul(big.NewInt(3), tenPow(17)), 10, 18).RatString())
+	// An amount that rounds down to zero local units aborts on-chain; the selection covers it
+	// with nothing.
+	require.Equal(t, "0", transferTargetAmount(big.NewInt(5), 10, 18).RatString())
+
 	require.Nil(t, transferTargetAmount(nil, 10, 10))
 	require.Nil(t, transferTargetAmount(big.NewInt(-1), 10, 10))
 	require.Nil(t, transferTargetAmount(big.NewInt(0), 10, 10))

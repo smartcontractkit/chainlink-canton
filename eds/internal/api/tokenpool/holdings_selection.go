@@ -149,29 +149,30 @@ func (s *Server) selectHoldingsForAmount(holdings []*apiv2.ActiveContract, targe
 }
 
 // transferTargetAmount converts the CCIP message amount (source smallest units) into the amount
-// of holding units the on-chain release consumes from the pool, mirroring the pool's
-// ReleaseFromTicket conversion: the pool scales the source amount by 10^(poolDecimals-sourceDecimals)
-// and emits a raw Numeric-0 count, which the Token Standard interprets at CIP-56's fixed 10
-// decimals. Selecting at least this much always covers the on-chain conversion, which only
-// truncates the same scale-down.
+// of holding units the on-chain release consumes from the pool, mirroring
+// Uint256.calculateLocalAmountFromDecimalTextChecked: the pool scales the source amount by
+// 10^(poolDecimals-sourceDecimals) - truncating any remainder when scaling down - and emits a raw
+// Numeric-0 count, which the Token Standard interprets at CIP-56's fixed 10 decimals. The result
+// matches the on-chain consumption exactly, so a pool with exactly sufficient liquidity still
+// satisfies the selection.
 func transferTargetAmount(amount *big.Int, poolDecimals, sourceDecimals int64) *big.Rat {
 	if amount == nil || amount.Sign() <= 0 {
 		return nil
 	}
-	target := new(big.Rat).SetInt(amount)
+	// Raw Numeric-0 count the pool consumes: amount * 10^(pool-source). Exact when scaling up
+	// or unchanged; truncated when scaling down, like the on-chain divideDecimalByPow10.
+	localAmount := new(big.Int).Set(amount)
 	if exp := poolDecimals - sourceDecimals; exp != 0 {
 		pow := new(big.Int).Exp(big.NewInt(10), big.NewInt(absInt64(exp)), nil)
 		if exp > 0 {
-			target.Mul(target, new(big.Rat).SetInt(pow))
+			localAmount.Mul(localAmount, pow)
 		} else {
-			target.Quo(target, new(big.Rat).SetInt(pow))
+			localAmount.Quo(localAmount, pow) // integer division truncates
 		}
 	}
 	// The Token Standard's Decimal is fixed at 10 decimals (CIP-56): raw counts are instrument
 	// human units divided by 10^10.
-	target.Quo(target, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil)))
-
-	return target
+	return new(big.Rat).SetFrac(localAmount, new(big.Int).Exp(big.NewInt(10), big.NewInt(10), nil))
 }
 
 func absInt64(v int64) int64 {
