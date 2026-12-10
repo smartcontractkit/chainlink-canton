@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sync"
@@ -14,6 +15,7 @@ import (
 
 	cryptov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/crypto/v30"
 	protov30 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/protocol/v30"
+	versionv1 "github.com/digital-asset/dazl-client/v8/go/api/com/digitalasset/canton/version/v1"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 	"github.com/smartcontractkit/chainlink-deployments-framework/pkg/logger"
@@ -42,11 +44,27 @@ const (
 type mockState struct {
 	mu                        sync.Mutex
 	addCallCount              int // incremented by each AddTransactions call
+	proposedDNS               *protov30.DecentralizedNamespaceDefinition
 	authorizePostDNS          int // incremented by Authorize calls after DNS is submitted
 	partySigningKeys          []string
 	protocolKeysByParticipant map[string]string
 	lastP2PSigningKeys        []string
 	lastP2PSigningThreshold   uint32
+}
+
+// onDNSProposed records the definition a DNS proposal carries, so GetDNS can
+// report it as active once the proposal is submitted, as Canton would.
+func (s *mockState) onDNSProposed(dns *protov30.DecentralizedNamespaceDefinition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proposedDNS = dns
+}
+
+func (s *mockState) lastProposedDNS() *protov30.DecentralizedNamespaceDefinition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.proposedDNS
 }
 
 func (s *mockState) onAddTransactions() {
@@ -175,15 +193,26 @@ func (m *mockCantonClient) GetNamespaceKeyName(_ context.Context, _ string, _ []
 }
 
 func (m *mockCantonClient) Authorize(_ context.Context, serial uint32, mapping *protov30.TopologyMapping, _ string, _ bool, _ ...string) (*protov30.SignedTopologyTransaction, error) {
+	if dns := mapping.GetDecentralizedNamespaceDefinition(); dns != nil && m.state != nil {
+		m.state.onDNSProposed(dns)
+	}
 	// Track P2P Authorize calls (post-DNS) so GetP2P can return updated state.
 	if m.state != nil && m.state.dnsSubmitted() {
 		m.state.onP2PAuthorizeMapping(mapping)
 	}
-	payload, _ := proto.Marshal(mapping)
-	raw := sha256.Sum256(append(payload, byte(serial)))
+	inner, _ := proto.Marshal(&protov30.TopologyTransaction{
+		Operation: protov30.Enums_TOPOLOGY_CHANGE_OP_ADD_REPLACE,
+		Serial:    serial,
+		Mapping:   mapping,
+	})
+	// Canton wraps the transaction in its versioned envelope.
+	raw, _ := proto.Marshal(&versionv1.UntypedVersionedMessage{
+		Wrapper: &versionv1.UntypedVersionedMessage_Data{Data: inner},
+		Version: 30,
+	})
 
 	return &protov30.SignedTopologyTransaction{
-		Transaction: raw[:],
+		Transaction: raw,
 		Proposal:    true,
 	}, nil
 }
@@ -230,6 +259,15 @@ func (m *mockCantonClient) P2PExists(_ context.Context, _ string, _ string) (boo
 // the post-kick 2-owner state so the polling retry loop can complete.
 func (m *mockCantonClient) GetDNS(_ context.Context, namespace string, _ string) (*client.DNSState, error) {
 	if m.state != nil && m.state.dnsSubmitted() {
+		if dns := m.state.lastProposedDNS(); dns != nil {
+			return &client.DNSState{
+				DecentralizedNamespace: namespace,
+				Owners:                 dns.GetOwners(),
+				Threshold:              dns.GetThreshold(),
+				Serial:                 2,
+			}, nil
+		}
+
 		return &client.DNSState{
 			DecentralizedNamespace: namespace,
 			Owners:                 []string{"fp-owner-p1", "fp-owner-p2"},
@@ -643,4 +681,105 @@ func TestRoundTripProtoMarshal(t *testing.T) {
 	require.NoError(t, proto.Unmarshal(decoded, &restored))
 	assert.Equal(t, original.GetTransaction(), restored.GetTransaction())
 	assert.Equal(t, original.GetProposal(), restored.GetProposal())
+}
+
+// replaceCachedOutput appends a copy of the latest cached report for opID with
+// its output changed by edit, as someone editing the shared reports would.
+// The framework serves the newest matching report, so the edit takes effect.
+func replaceCachedOutput[OUT any](t *testing.T, reporter *operations.MemoryReporter, opID string, edit func(*OUT)) {
+	t.Helper()
+
+	reports, err := reporter.GetReports()
+	require.NoError(t, err)
+	for _, r := range slices.Backward(reports) {
+		if r.Def.ID != opID || r.Err != nil {
+			continue
+		}
+		raw, err := json.Marshal(r.Output)
+		require.NoError(t, err)
+		var out OUT
+		require.NoError(t, json.Unmarshal(raw, &out))
+		edit(&out)
+		r.ID += "-tampered"
+		r.Output = out
+		require.NoError(t, reporter.AddReport(r))
+
+		return
+	}
+	t.Fatalf("no cached report for %s", opID)
+}
+
+// withDNSThreshold returns the proposal re-encoded with a different threshold,
+// and its hash, as a tampered proposal report would carry them.
+func withDNSThreshold(t *testing.T, dnsTxB64 string, threshold int32) (string, string) {
+	t.Helper()
+
+	raw, err := base64.StdEncoding.DecodeString(dnsTxB64)
+	require.NoError(t, err)
+	var stx protov30.SignedTopologyTransaction
+	require.NoError(t, proto.Unmarshal(raw, &stx))
+	var versioned versionv1.UntypedVersionedMessage
+	require.NoError(t, proto.Unmarshal(stx.GetTransaction(), &versioned))
+	var tx protov30.TopologyTransaction
+	require.NoError(t, proto.Unmarshal(versioned.GetData(), &tx))
+	tx.GetMapping().GetDecentralizedNamespaceDefinition().Threshold = threshold
+	inner, err := proto.Marshal(&tx)
+	require.NoError(t, err)
+	versioned.Wrapper = &versionv1.UntypedVersionedMessage_Data{Data: inner}
+	stx.Transaction, err = proto.Marshal(&versioned)
+	require.NoError(t, err)
+	tampered, err := proto.Marshal(&stx)
+	require.NoError(t, err)
+
+	return base64.StdEncoding.EncodeToString(tampered), fmt.Sprintf("%x", sha256.Sum256(tampered))
+}
+
+// TestKickSequence_TamperedProposalIsNotSigned edits the cached kick DNS
+// proposal to a threshold-1 definition. No honest participant signs it, and
+// the DNS is never submitted.
+func TestKickSequence_TamperedProposalIsNotSigned(t *testing.T) {
+	t.Parallel()
+	sharedReporter := operations.NewMemoryReporter()
+	state := &mockState{}
+	newBundle := func() operations.Bundle {
+		return operations.NewBundle(t.Context, logger.Nop(), sharedReporter)
+	}
+	input := baseInput()
+
+	_, err := operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState("p1", state), input)
+	require.ErrorContains(t, err, kick.ErrThresholdNotMet.Error(), "p1 signs the honest proposal (1/2)")
+
+	replaceCachedOutput(t, sharedReporter, topology.CreateKickDNSProposalOp.ID(), func(out *topology.CreateKickDNSProposalOutput) {
+		out.DNSTxB64, out.ProposalHashSHA256 = withDNSThreshold(t, out.DNSTxB64, 1)
+	})
+
+	for _, pid := range []string{"p2", "p1"} {
+		_, err = operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState(pid, state), input)
+		require.True(t, topology.IsDNSProposalMismatch(err), "%s refuses the tampered proposal: %v", pid, err)
+	}
+	assert.False(t, state.dnsSubmitted(), "the tampered DNS must never be submitted")
+}
+
+// TestKickSequence_TamperedCurrentStateIsNotSigned edits the cached topology
+// read so the ceremony proposes a threshold-1 update from it. The signer's own
+// node still reports threshold 2, so it refuses to sign.
+func TestKickSequence_TamperedCurrentStateIsNotSigned(t *testing.T) {
+	t.Parallel()
+	sharedReporter := operations.NewMemoryReporter()
+	state := &mockState{}
+	newBundle := func() operations.Bundle {
+		return operations.NewBundle(t.Context, logger.Nop(), sharedReporter)
+	}
+	input := baseInput()
+
+	_, err := operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState("p1", state), input)
+	require.ErrorContains(t, err, kick.ErrThresholdNotMet.Error(), "p1 signs the honest proposal (1/2)")
+
+	replaceCachedOutput(t, sharedReporter, topology.ReadCurrentStateOp.ID(), func(out *topology.ReadCurrentStateOutput) {
+		out.DNSThreshold = 1
+	})
+
+	_, err = operations.ExecuteSequence(newBundle(), kick.KickSequence, newDepsWithState("p2", state), input)
+	require.True(t, topology.IsDNSProposalMismatch(err), "p2's node disagrees with the cached state: %v", err)
+	assert.False(t, state.dnsSubmitted(), "the DNS must never be submitted")
 }

@@ -98,18 +98,33 @@ var AddParticipantSequence = operations.NewSequence(
 
 		// ── Step 2: New participant publishes NSD ────────────────────────────
 		out.State.Phase = PhaseNSD
-		_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
-			ParticipantID:  in.NewParticipantID,
-			SigningKeyB64:  newMember.SigningKeyB64,
-			Namespace:      newMember.NamespaceFingerprint,
-			SynchronizerID: in.SynchronizerID,
-		})
+		runnerUID, err := deps.Client.GetParticipantUID(ctx)
 		if err != nil {
-			deps.Logger.Infow("NSD proposal pending",
-				"new_participant", in.NewParticipantID, "err", err)
+			return out, fmt.Errorf("fetching runner participant UID: %w", err)
+		}
+		// Only the new participant publishes its NSD. Everyone else waits for it
+		// to become visible instead of authorizing a delegation from the reports.
+		if runnerUID == in.NewParticipantID {
+			_, err = operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
+				ParticipantID:  in.NewParticipantID,
+				SigningKeyB64:  newMember.SigningKeyB64,
+				Namespace:      newMember.NamespaceFingerprint,
+				SynchronizerID: in.SynchronizerID,
+			})
+			if err != nil {
+				return out, fmt.Errorf("propose-nsd: %w", err)
+			}
+		} else {
+			exists, qErr := deps.Client.NSDExists(ctx, newMember.NamespaceFingerprint, in.SynchronizerID)
+			if qErr != nil {
+				return out, fmt.Errorf("checking NSD for new participant: %w", qErr)
+			}
+			if !exists {
+				deps.Logger.Infow("NSD proposal pending", "new_participant", in.NewParticipantID)
 
-			return out, fmt.Errorf("%w: new participant has not proposed NSD yet",
-				ErrThresholdNotMet)
+				return out, fmt.Errorf("%w: new participant has not proposed NSD yet",
+					ErrThresholdNotMet)
+			}
 		}
 		out.State.NSDProposed = true
 
@@ -201,6 +216,14 @@ var AddParticipantSequence = operations.NewSequence(
 
 		// ── Step 5: Collect DNS signatures from existing participants ─────────
 		out.State.Phase = PhaseDNSSigning
+		expected := &topology.ExpectedDNS{
+			Namespace:        decNS,
+			Owners:           append(slices.Clone(currentState.DNSOwners), newMember.NamespaceFingerprint),
+			Threshold:        newThreshold,
+			Serial:           uint32(currentState.DNSSerial + 1),
+			CurrentOwners:    currentState.DNSOwners,
+			CurrentThreshold: int(currentState.DNSThreshold),
+		}
 		var allSignedTxsB64 []string
 		for _, signerUID := range proposal.RequiredSigners {
 			sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -208,7 +231,11 @@ var AddParticipantSequence = operations.NewSequence(
 				ProposalHashSHA256: proposal.ProposalHashSHA256,
 				DNSTxB64:           proposal.DNSTxB64,
 				SynchronizerID:     in.SynchronizerID,
+				Expected:           expected,
 			})
+			if topology.IsDNSProposalMismatch(sigErr) {
+				return out, fmt.Errorf("sign-add-dns-proposal: %w", sigErr)
+			}
 			if sigErr != nil {
 				deps.Logger.Infow("DNS add signature pending", "signer", signerUID, "err", sigErr)
 				out.State.PendingSigners = append(out.State.PendingSigners, signerUID)
@@ -244,7 +271,6 @@ var AddParticipantSequence = operations.NewSequence(
 			return out, fmt.Errorf("submit-add-dns: %w", err)
 		}
 
-		expectedOwnerCount := len(currentState.DNSOwners) + 1
 		err = retry.Do(
 			func() error {
 				deps.Logger.Infow("Polling add DNS confirmation", "namespace", decNS)
@@ -252,11 +278,10 @@ var AddParticipantSequence = operations.NewSequence(
 				if qErr != nil {
 					return fmt.Errorf("polling DNS state: %w", qErr)
 				}
-				if len(dnsState.Owners) != expectedOwnerCount {
-					return fmt.Errorf("DNS update not yet visible: have %d owners, want %d",
-						len(dnsState.Owners), expectedOwnerCount)
+				if cErr := expected.CheckActive(dnsState); cErr != nil {
+					return fmt.Errorf("DNS update not yet visible: %w", cErr)
 				}
-				deps.Logger.Infow("Add DNS confirmed", "namespace", decNS, "owners", expectedOwnerCount)
+				deps.Logger.Infow("Add DNS confirmed", "namespace", decNS, "owners", len(expected.Owners))
 
 				return nil
 			},

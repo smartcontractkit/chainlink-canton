@@ -140,7 +140,7 @@ func RunEDS(ctx context.Context, logger zerolog.Logger, cfg *config.Config) erro
 	var poolDiscoveryService *PoolDiscoveryService
 
 	if cfg.CCIPAPIConfig.Enabled {
-		ccipAPIServer, err := ccip.NewServer(ctx, logger, activeContractStore, cfg.CCIPAPIConfig, factory.WithMetrics(metrics))
+		ccipAPIServer, err := ccip.NewServer(ctx, logger, activeContractStore, cantonChain.Participants[0].LedgerServices.InteractiveSubmission, cfg.CCIPAPIConfig, factory.WithMetrics(metrics))
 		if err != nil {
 			return fmt.Errorf("failed to create CCIP API: %w", err)
 		}

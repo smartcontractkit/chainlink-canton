@@ -60,11 +60,13 @@ jobs:
         with:
           go-version-file: contracts/go.mod
           cache-dependency-path: contracts/go.sum
+      - name: Install DPM
+        uses: ./.github/actions/install-dpm
       - name: Create contract artifacts
         working-directory: contracts
         run: |
           echo "Building Dar artifacts for ${{ needs.release-please.outputs.contracts--tag_name }}"
-          go run ./cmd/releasezip -dars ./dars/released -out chainlink-ccip-v${{ needs.release-please.outputs.contracts--major }}.${{ needs.release-please.outputs.contracts--minor }}.${{ needs.release-please.outputs.contracts--patch }}.zip
+          go run ./cmd/releasezip -out chainlink-ccip-v${{ needs.release-please.outputs.contracts--major }}.${{ needs.release-please.outputs.contracts--minor }}.${{ needs.release-please.outputs.contracts--patch }}.zip
       - name: Add artifacts to release
         working-directory: contracts
         env:

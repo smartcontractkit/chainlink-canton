@@ -304,3 +304,25 @@ func GetCCIPSendDisclosure(
 		FeeTokenTransferFactoryContext: feeTokenTransferFactoryContext,
 	}, nil
 }
+
+// CheckReceiverVetting calls the CCIP API's receiver vetting check for the given
+// receiver party. It fails the test on request errors, unexpected status codes,
+// and unmarshalling failures; a 200 response is returned as-is, with Valid
+// indicating the vetting check's verdict.
+func CheckReceiverVetting(
+	ctx context.Context,
+	ccipAPIClient oapiCCIP.ClientWithResponsesInterface,
+	receiverPartyId string,
+) (*oapiCCIP.CCIPReceiverCheckResponse, error) {
+	resp, err := ccipAPIClient.PostCCIPReceiverCheckWithResponse(ctx, oapiCCIP.CCIPReceiverCheckRequest{
+		Receiver: receiverPartyId,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("error calling PostCCIPReceiverCheck: %w", err)
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code: %d; response: %s", resp.StatusCode(), string(resp.Body))
+	}
+
+	return resp.JSON200, nil
+}

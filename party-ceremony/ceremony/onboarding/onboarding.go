@@ -71,6 +71,9 @@ var OnboardingSequence = operations.NewSequence(
 
 		// ── Step 1: Member key generation ────────────────────────────────────
 		members := make([]keys.CreateMemberKeyOutput, 0)
+		// keyFor maps each workflow participant to its key report, so the NSD
+		// step trusts the workflow input, not a participant ID in the report.
+		keyFor := make(map[string]keys.CreateMemberKeyOutput, len(in.Participants))
 		for _, pid := range in.Participants {
 			deps.Logger.Info("creating key for participant", pid)
 			r, err := operations.ExecuteOperation(b, keys.CreateMemberKeyOp, deps, keys.CreateMemberKeyInput{
@@ -87,6 +90,7 @@ var OnboardingSequence = operations.NewSequence(
 				continue
 			}
 			members = append(members, r.Output)
+			keyFor[pid] = r.Output
 			out.State.KeysGenerated = append(out.State.KeysGenerated, pid)
 		}
 
@@ -104,25 +108,26 @@ var OnboardingSequence = operations.NewSequence(
 
 		// ── Step 2: Namespace delegation ─────────────────────────────────────
 		out.State.Phase = PhaseNSD
-		for _, m := range members {
-			if m.ParticipantID != pid {
+		for _, memberPID := range out.State.KeysGenerated {
+			if memberPID != pid {
 				deps.Logger.Infow("Namespace delegation pending",
-					"participant", m.ParticipantID,
+					"participant", memberPID,
 					"reason", "current participant does not own the key",
 				)
 
 				continue
 			}
+			m := keyFor[memberPID]
 			_, err := operations.ExecuteOperation(b, topology.ProposeNamespaceDelegationOp, deps, topology.ProposeNSDInput{
-				ParticipantID:  m.ParticipantID,
+				ParticipantID:  memberPID,
 				SigningKeyB64:  m.SigningKeyB64,
 				Namespace:      m.NamespaceFingerprint,
 				SynchronizerID: in.SynchronizerID,
 			})
 			if err != nil {
-				return out, fmt.Errorf("propose-nsd %s: %w", m.ParticipantID, err)
+				return out, fmt.Errorf("propose-nsd %s: %w", memberPID, err)
 			}
-			out.State.NSDsProposed = append(out.State.NSDsProposed, m.ParticipantID)
+			out.State.NSDsProposed = append(out.State.NSDsProposed, memberPID)
 		}
 
 		// Gate: all participants must have generated their keys before the DNS
@@ -191,6 +196,16 @@ var OnboardingSequence = operations.NewSequence(
 
 			// ── Step 4: DNS signature collection ─────────────────────────────────
 			out.State.Phase = PhaseDNSSigning
+			expectedThreshold := in.Threshold
+			if expectedThreshold <= 0 {
+				expectedThreshold = len(ownerFingerprints)/2 + 1
+			}
+			expected := &topology.ExpectedDNS{
+				Namespace: decentralizedNS,
+				Owners:    ownerFingerprints,
+				Threshold: expectedThreshold,
+				Serial:    1,
+			}
 			var allSignedTxsB64 []string
 			for _, signerID := range proposal.RequiredSigners {
 				sigReport, sigErr := operations.ExecuteOperation(b, topology.SignDNSProposalOp, deps, topology.SignDNSProposalInput{
@@ -198,7 +213,11 @@ var OnboardingSequence = operations.NewSequence(
 					ProposalHashSHA256: proposal.ProposalHashSHA256,
 					DNSTxB64:           proposal.DNSTxB64,
 					SynchronizerID:     in.SynchronizerID,
+					Expected:           expected,
 				})
+				if topology.IsDNSProposalMismatch(sigErr) {
+					return out, fmt.Errorf("sign-dns-proposal: %w", sigErr)
+				}
 				if sigErr != nil {
 					deps.Logger.Infow("Signature pending", "signer", signerID, "err", sigErr)
 					out.State.PendingSigners = append(out.State.PendingSigners, signerID)
@@ -240,13 +259,13 @@ var OnboardingSequence = operations.NewSequence(
 			ctx := b.GetContext()
 			err = retry.Do(
 				func() error {
-					deps.Logger.Infow("Checking DNS confirmation", "namespace", proposal.DecentralizedNS)
-					exists, err := deps.Client.DNSExists(ctx, proposal.DecentralizedNS, in.SynchronizerID)
+					deps.Logger.Infow("Checking DNS confirmation", "namespace", decentralizedNS)
+					dnsState, err := deps.Client.GetDNS(ctx, decentralizedNS, in.SynchronizerID)
 					if err != nil {
 						return fmt.Errorf("checking DNS confirmation: %w", err)
 					}
-					if !exists {
-						return fmt.Errorf("DNS not yet confirmed for namespace %s", proposal.DecentralizedNS)
+					if cErr := expected.CheckActive(dnsState); cErr != nil {
+						return fmt.Errorf("DNS not yet confirmed: %w", cErr)
 					}
 
 					deps.Logger.Infow("DNS submitted and confirmed", "namespace", proposal.DecentralizedNS)

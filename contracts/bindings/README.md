@@ -50,7 +50,7 @@ Equivalent to:
 
 ```bash
 make compile-contracts   # → contracts/dars/dev/
-make generate-bindings   # → bindings/generated/latest/
+make generate-bindings   # → contracts/bindings/generated/
 ```
 
 - This updates the dev DARs and regenerates bindings from them.

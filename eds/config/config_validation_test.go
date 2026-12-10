@@ -2,6 +2,7 @@ package config
 
 import (
 	"testing"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 
@@ -328,6 +329,58 @@ func TestConfigValidation(t *testing.T) {
 						CcipOwner:                 "ccipOwner",
 					},
 					wantErr: false,
+				}, {
+					name: "enabled with valid receiver check valid",
+					s: CCIPAPIConfig{
+						Enabled:               true,
+						PerPartyRouterFactory: validContractIdentifier(),
+						OnRamp:                validContractIdentifier(),
+						OffRamp:               validContractIdentifier(),
+						GlobalConfig:          validContractIdentifier(),
+						TokenAdminRegistry:    validContractIdentifier(),
+						RMNRemote:             validContractIdentifier(),
+						FeeQuoter:             validContractIdentifier(),
+						CcipOwner:             "ccipOwner",
+						ReceiverCheck: &ReceiverCheckConfig{
+							RequiredPackageNames: []string{"ccip-core-v2", "ccip-runtime-v2"},
+							SynchronizerID:       "global-domain::1220b1431ef217342db44d516bb9befde802be7d8899637d290895fa58880f19accc",
+							ResultCacheTTL:       time.Minute,
+						},
+					},
+					wantErr: false,
+				}, {
+					name: "enabled with receiver check missing package names invalid",
+					s: CCIPAPIConfig{
+						Enabled:               true,
+						PerPartyRouterFactory: validContractIdentifier(),
+						OnRamp:                validContractIdentifier(),
+						OffRamp:               validContractIdentifier(),
+						GlobalConfig:          validContractIdentifier(),
+						TokenAdminRegistry:    validContractIdentifier(),
+						RMNRemote:             validContractIdentifier(),
+						FeeQuoter:             validContractIdentifier(),
+						CcipOwner:             "ccipOwner",
+						ReceiverCheck:         &ReceiverCheckConfig{},
+					},
+					wantErr: true,
+				}, {
+					name: "enabled with receiver check negative cache ttl invalid",
+					s: CCIPAPIConfig{
+						Enabled:               true,
+						PerPartyRouterFactory: validContractIdentifier(),
+						OnRamp:                validContractIdentifier(),
+						OffRamp:               validContractIdentifier(),
+						GlobalConfig:          validContractIdentifier(),
+						TokenAdminRegistry:    validContractIdentifier(),
+						RMNRemote:             validContractIdentifier(),
+						FeeQuoter:             validContractIdentifier(),
+						CcipOwner:             "ccipOwner",
+						ReceiverCheck: &ReceiverCheckConfig{
+							RequiredPackageNames: []string{"ccip-core-v2"},
+							ResultCacheTTL:       -time.Second,
+						},
+					},
+					wantErr: true,
 				}, {
 					name: "enabled without CcipOwner invalid",
 					s: CCIPAPIConfig{
