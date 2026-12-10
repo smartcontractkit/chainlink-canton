@@ -268,8 +268,14 @@ func (s *BackfilledStream) stream(
 				}
 			case resp, ok := <-updateChan:
 				if !ok {
-					// updateChan closed; err was already sent on errChan, inner loop will handle it
-					break reconnect
+					// updateChan closed; the terminal error (or EOF) is buffered on
+					// errChan. Both channels became ready at once, so this case may have
+					// won the select against the buffered error. Disable this case and
+					// keep selecting so the error handler above consumes the terminal
+					// error: breaking here could discard it and reconnect without the
+					// diagnostic (e.g. bypassing the oversized-update failure).
+					updateChan = nil
+					continue
 				}
 				if transaction, ok := resp.GetUpdate().(*apiv2.GetUpdatesResponse_Transaction); ok {
 					// A real update is proof of health: reset the reconnect backoff.
