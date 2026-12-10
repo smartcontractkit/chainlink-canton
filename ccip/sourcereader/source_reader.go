@@ -42,10 +42,22 @@ type ReaderConfig struct {
 	// RMNRemoteTemplateID is the template ID of the RMNRemote contract.
 	RMNRemoteTemplateID contracts.TemplateID `toml:"rmn_remote_template_id"`
 
+	// MaxGRPCRecvMsgSizeBytes bounds the size of a single gRPC message the reader accepts
+	// from the participant's Ledger API. The participant delivers one transaction per
+	// message and repeats a contract's payload for every representation requested, so a
+	// transaction of size S can arrive as a message of up to ~2S. Canton's default
+	// synchronizer maxRequestSize is 10MiB, hence the 64MiB default. Zero selects the
+	// default. There is no smaller representation of an update, so an update that exceeds
+	// even this limit cannot be skipped: the fetch fails with the underlying error.
+	MaxGRPCRecvMsgSizeBytes int `toml:"max_grpc_recv_msg_size_bytes"`
+
 	// Authority is the authority to use for the gRPC connection.
 	// Connecting to the gRPC API via nginx usually requires this to be set.
 	Authority string `toml:"authority"`
 }
+
+// DefaultMaxGRPCRecvMsgSizeBytes is the default receive limit; see ReaderConfig.
+const DefaultMaxGRPCRecvMsgSizeBytes = 64 << 20 // 64MiB
 
 type sourceReader struct {
 	lggr                     logger.Logger
@@ -70,6 +82,16 @@ func NewSourceReader(
 	if config.Authority != "" {
 		opts = append(opts, grpc.WithAuthority(config.Authority))
 	}
+
+	// Bound the accepted message size explicitly: the Ledger API can deliver messages far
+	// beyond grpc-go's 4MiB default receive limit (Canton's default synchronizer
+	// maxRequestSize is 10MiB, and requested representations multiply it further). See
+	// ReaderConfig.MaxGRPCRecvMsgSizeBytes.
+	recvMsgSize := config.MaxGRPCRecvMsgSizeBytes
+	if recvMsgSize <= 0 {
+		recvMsgSize = DefaultMaxGRPCRecvMsgSizeBytes
+	}
+	opts = append(opts, grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(recvMsgSize)))
 
 	// The default idle timeout is 30 minutes, after which the connection will be closed.
 	conn, err := grpc.NewClient(grpcEndpoint, opts...)
@@ -99,7 +121,10 @@ func NewSourceReader(
 // failure is logged at error level with ledger context and that event is skipped. Other events
 // in the same range are still returned. Metadata mismatches (wrong owner / template) are
 // skipped without an error log. Transport and RPC errors (GetUpdates, Recv, GetLedgerEnd
-// when toBlock is 0) still fail the entire call.
+// when toBlock is 0) fail the entire call; in particular, a single response exceeding the
+// configured gRPC receive limit cannot be skipped (the Ledger API offers no smaller
+// representation of an update), so the receive limit must exceed the synchronizer's
+// maximum response size - see ReaderConfig.MaxGRPCRecvMsgSizeBytes.
 func (c *sourceReader) FetchMessageSentEvents(ctx context.Context, fromBlock, toBlock uint64) ([]protocol.MessageSentEvent, error) {
 	// Canton ledger offsets are int64, so reject ranges that cannot be represented.
 	if fromBlock > math.MaxInt64 {
@@ -144,6 +169,16 @@ func (c *sourceReader) FetchMessageSentEvents(ctx context.Context, fromBlock, to
 	}
 
 	ccipMessageSentIdentifier := c.config.CCIPMessageSentTemplateID.ToLedgerIdentifier()
+
+	// The Ledger API has no "identifiers only" representation: created events always carry
+	// their full create arguments (Verbose only toggles field labels and type IDs), so an
+	// update cannot be located or skipped without receiving it in full. Instead, the
+	// receive limit (ReaderConfig.MaxGRPCRecvMsgSizeBytes, default 64MiB) is sized to
+	// exceed every response the participant can emit for this filter (create arguments are
+	// bounded by the synchronizer's maxRequestSize, 10MiB by default; the created-event
+	// blob is not requested). A response beyond the limit therefore indicates a
+	// misconfiguration (synchronizer maxRequestSize raised above the limit) and fails the
+	// call loudly.
 	updates, err := c.updateServiceClient.GetUpdates(ctx, &ledgerv2.GetUpdatesRequest{
 		BeginExclusive: begin,
 		EndInclusive:   end,
@@ -158,7 +193,7 @@ func (c *sourceReader) FetchMessageSentEvents(ctx context.Context, fromBlock, to
 									IdentifierFilter: &ledgerv2.CumulativeFilter_TemplateFilter{
 										TemplateFilter: &ledgerv2.TemplateFilter{
 											TemplateId:              ccipMessageSentIdentifier,
-											IncludeCreatedEventBlob: true,
+											IncludeCreatedEventBlob: false,
 										},
 									},
 								},
@@ -430,7 +465,9 @@ func (c *sourceReader) GetRMNCursedSubjects(ctx context.Context) ([]protocol.Byt
 		return nil, fmt.Errorf("latest block is nil")
 	}
 
-	activeContract, err := contract.FindActiveContractByInstanceAddress(
+	// The reader only inspects the create arguments and never submits exercises, so the
+	// CreatedEventBlob (which roughly doubles the response size) is not requested.
+	activeContract, err := contract.FindActiveContractByInstanceAddressWithoutCreatedEventBlob(
 		ctx,
 		c.stateServiceClient,
 		[]string{c.config.NodeOperatorParty},

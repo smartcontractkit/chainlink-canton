@@ -13,6 +13,8 @@ import (
 	"github.com/rs/zerolog"
 	"golang.org/x/exp/maps"
 
+	interactivev2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2/interactive"
+
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/go-daml/pkg/types"
 
@@ -40,6 +42,13 @@ const MaxNumCCVs = 64
 type Server struct {
 	logger              zerolog.Logger
 	activeContractStore store.ActiveContractStoreInterface
+
+	// interactiveSubmission is the EDS node's participant client used by the
+	// receiver check to resolve package vetting requirements. Only required
+	// when the receiver check is configured.
+	interactiveSubmission interactivev2.InteractiveSubmissionServiceClient
+	// receiverCheck is nil when the receiver check endpoint is not configured.
+	receiverCheck *receiverChecker
 
 	perPartyRouterFactory contracts.InstanceAddress
 	onRamp                contracts.InstanceAddress
@@ -69,12 +78,14 @@ func NewServer(
 	ctx context.Context,
 	logger zerolog.Logger,
 	activeContractStore store.ActiveContractStoreInterface,
+	interactiveSubmission interactivev2.InteractiveSubmissionServiceClient,
 	cfg config.CCIPAPIConfig,
 	factoryOpts ...factory.Option,
 ) (*Server, error) {
 	s := &Server{
 		logger:                    logger.With().Str("component", "CCIPAPI").Logger(),
 		activeContractStore:       activeContractStore,
+		interactiveSubmission:     interactiveSubmission,
 		perPartyRouterFactory:     cfg.PerPartyRouterFactory.InstanceAddress,
 		onRamp:                    cfg.OnRamp.InstanceAddress,
 		offRamp:                   cfg.OffRamp.InstanceAddress,
@@ -85,6 +96,14 @@ func NewServer(
 		globalTokenSenderReceiver: nil,
 		ccipOwner:                 types.PARTY(cfg.CcipOwner),
 		feeTokenFactories:         make(map[splice_api_token_holding_v1.InstrumentId]feeTokenFactory, len(cfg.FeeTokens)),
+	}
+
+	// If ReceiverCheck is set in the config, enable the receiver check endpoint
+	if cfg.ReceiverCheck != nil {
+		if interactiveSubmission == nil {
+			return nil, fmt.Errorf("receiver check configured but no interactive submission client provided")
+		}
+		s.receiverCheck = newReceiverChecker(logger, interactiveSubmission, cfg.CcipOwner, *cfg.ReceiverCheck)
 	}
 
 	// If GlobalTokenSenderReceiver is set in the config, enable the API endpoint and register its template

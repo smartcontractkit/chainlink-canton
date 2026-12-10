@@ -222,3 +222,116 @@ func TestStreamUptimeNotIncrementedByInstantlyRejectedStream(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded) // stopped by the test
 	assert.Zero(t, metrics.uptime.Load(), "instantly rejected streams must not count uptime")
 }
+
+// errTooLargeRecv mirrors gRPC's receive-overflow error, the signature of an update that
+// cannot be received at the configured limit.
+var errTooLargeRecv = status.Error(codes.ResourceExhausted, "grpc: received message larger than max (5242880 vs. 4194304)")
+
+// A first update too large to receive cannot be skipped (the Ledger API has no smaller
+// representation of an update), so the stream must fail immediately with an actionable
+// error instead of spending the reconnect budget on a retry that cannot succeed.
+func TestStreamFailsImmediatelyOnOversizedUpdate(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	svc := &fakeUpdateService{getUpdates: func(ctx context.Context, in *apiv2.GetUpdatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetUpdatesResponse], error) {
+		calls.Add(1)
+		return &fakeStream{recv: func() (*apiv2.GetUpdatesResponse, error) {
+			return nil, errTooLargeRecv
+		}}, nil
+	}}
+	s := &BackfilledStream{logger: zerolog.Nop(), metrics: monitoring.NoopEDSMetricLabeler{}, updateService: svc}
+
+	cfg := DefaultStreamConfig()
+	cfg.MaxEmptyReconnects = 3
+	cfg.MaxDisconnected = 0 // isolate the empty-reconnect counter
+	cfg.BackoffMin = time.Millisecond
+	cfg.BackoffMax = 5 * time.Millisecond
+
+	err := s.stream(context.Background(), 0, FiltersByParty{}, cfg, nil, nil, nil)
+	require.Error(t, err)
+	require.ErrorIs(t, err, errTooLargeRecv)
+	assert.Contains(t, err.Error(), "exceeds the configured gRPC receive limit")
+	assert.Contains(t, err.Error(), "increase node.max_grpc_recv_msg_size_bytes", "the failure must name the configuration knob")
+	assert.Equal(t, int32(1), calls.Load(), "the overflow is not retryable: no reconnect may be attempted")
+}
+
+// A delayed overflow is worse than an immediate one: once the incarnation is live (here via
+// the liveness grace, equivalently via earlier updates), a reconnect would reset the
+// budget and retry the same offset indefinitely, leaving the store stale. The stream must
+// therefore fail immediately instead of reconnecting.
+func TestStreamFailsImmediatelyOnDelayedOversizedUpdate(t *testing.T) {
+	t.Parallel()
+
+	const livenessGrace = 100 * time.Millisecond
+
+	var calls atomic.Int32
+	svc := &fakeUpdateService{getUpdates: func(ctx context.Context, in *apiv2.GetUpdatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetUpdatesResponse], error) {
+		calls.Add(1)
+		return &fakeStream{recv: func() (*apiv2.GetUpdatesResponse, error) {
+			// Stay open past the liveness grace (so the incarnation becomes live),
+			// then deliver the oversized update.
+			time.Sleep(3 * livenessGrace)
+			return nil, errTooLargeRecv
+		}}, nil
+	}}
+	s := &BackfilledStream{logger: zerolog.Nop(), metrics: monitoring.NoopEDSMetricLabeler{}, updateService: svc}
+
+	cfg := DefaultStreamConfig()
+	cfg.MaxEmptyReconnects = 3
+	cfg.MaxDisconnected = 0
+	cfg.BackoffMin = time.Millisecond
+	cfg.BackoffMax = 5 * time.Millisecond
+	cfg.LivenessGrace = livenessGrace
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err := s.stream(ctx, 0, FiltersByParty{}, cfg, nil, nil, nil)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, context.DeadlineExceeded, "must not retry until the test timeout")
+	require.ErrorIs(t, err, errTooLargeRecv)
+	assert.Contains(t, err.Error(), "exceeds the configured gRPC receive limit")
+	assert.Equal(t, int32(1), calls.Load(), "the live incarnation must fail closed instead of reconnecting forever")
+}
+
+// fakeStateService fakes apiv2.StateServiceClient; only GetActiveContracts is wired.
+type fakeStateService struct {
+	apiv2.StateServiceClient
+	getActiveContracts func(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error)
+}
+
+func (f *fakeStateService) GetActiveContracts(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error) {
+	return f.getActiveContracts(ctx, in, opts...)
+}
+
+// fakeACSStream fakes grpc.ServerStreamingClient for the ACS response type.
+type fakeACSStream struct {
+	grpc.ClientStream
+	recv func() (*apiv2.GetActiveContractsResponse, error)
+}
+
+func (f *fakeACSStream) Recv() (*apiv2.GetActiveContractsResponse, error) { return f.recv() }
+
+func (f *fakeACSStream) CloseSend() error { return nil }
+
+// An oversized contract in the ACS snapshot cannot be skipped (the Ledger API has no
+// smaller representation of an active contract), so backfill must fail - loudly, with the
+// configuration knob that fixes it.
+func TestBackfillFailsClosedOnOversizedContract(t *testing.T) {
+	t.Parallel()
+
+	svc := &fakeStateService{getActiveContracts: func(ctx context.Context, in *apiv2.GetActiveContractsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[apiv2.GetActiveContractsResponse], error) {
+		return &fakeACSStream{recv: func() (*apiv2.GetActiveContractsResponse, error) {
+			return nil, errTooLargeRecv
+		}}, nil
+	}}
+	s := &BackfilledStream{logger: zerolog.Nop(), metrics: monitoring.NoopEDSMetricLabeler{}, stateService: svc}
+
+	err := s.backfill(context.Background(), 10, FiltersByParty{}, func(ctx context.Context, activeContract *apiv2.ActiveContract) error {
+		return nil
+	})
+	require.Error(t, err)
+	require.ErrorIs(t, err, errTooLargeRecv)
+	require.Contains(t, err.Error(), "increase node.max_grpc_recv_msg_size_bytes", "the failure must name the configuration knob")
+}
