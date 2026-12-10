@@ -29,7 +29,7 @@ var (
 
 const (
 	PackageName = "ccip-user-v1"
-	PackageID   = "4705ff3def4153f507110b92f11856362c26696c2733058e1a6a88e49d10ae4a"
+	PackageID   = "c3e6ac359ed375c1e742eb6f0a1ad2435b6a678212c91509ff23dfa69d71f133"
 	SDKVersion  = "3.4.11"
 )
 
@@ -88,7 +88,8 @@ func argsToMap(args any) map[string]any {
 
 // ICCIPReceiverView is a Record type
 type ICCIPReceiverView struct {
-	CcipOwner              types.PARTY                                `json:"ccipOwner"`
+	Owner                  types.PARTY                                `json:"owner"`
+	InstanceId             types.TEXT                                 `json:"instanceId"`
 	RequiredCCVs           []chainlinkapi.RawInstanceAddress          `json:"requiredCCVs"`
 	ReceiverFinalityConfig ccipcodec.FinalityConfig                   `json:"receiverFinalityConfig"`
 	Context                splice_api_token_metadata_v1.ChoiceContext `json:"context"`
@@ -98,7 +99,9 @@ type ICCIPReceiverView struct {
 func (t ICCIPReceiverView) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["ccipOwner"] = t.CcipOwner.ToMap()
+	m["owner"] = t.Owner.ToMap()
+
+	m["instanceId"] = string(t.InstanceId)
 
 	m["requiredCCVs"] = func() []any {
 		res := make([]any, 0, len(t.RequiredCCVs))
@@ -264,15 +267,18 @@ func (t *ICCIPReceiverGetRequiredCCVs) UnmarshalHex(data string) error {
 
 // ICCIPSenderView is a Record type
 type ICCIPSenderView struct {
-	CcipOwner types.PARTY                                `json:"ccipOwner"`
-	Context   splice_api_token_metadata_v1.ChoiceContext `json:"context"`
+	Owner      types.PARTY                                `json:"owner"`
+	InstanceId types.TEXT                                 `json:"instanceId"`
+	Context    splice_api_token_metadata_v1.ChoiceContext `json:"context"`
 }
 
 // ToMap converts ICCIPSenderView to a map for DAML arguments
 func (t ICCIPSenderView) ToMap() map[string]any {
 	m := make(map[string]any)
 
-	m["ccipOwner"] = t.CcipOwner.ToMap()
+	m["owner"] = t.Owner.ToMap()
+
+	m["instanceId"] = string(t.InstanceId)
 
 	m["context"] = model.NestedToDAMLValue(t.Context)
 

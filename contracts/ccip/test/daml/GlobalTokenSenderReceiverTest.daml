@@ -629,9 +629,9 @@ testGlobalInterfaceViews = script do
     s <- setup "iface-views"
 
     Some senderView <- queryInterfaceContractId s.ccipOwner (toInterfaceContractId @CCIP.UserV1.Sender.ICCIPSender s.globalContract)
-    CCIP.UserV1.Sender.ccipOwner senderView === s.ccipOwner
+    CCIP.UserV1.Sender.owner senderView === s.ccipOwner
 
     Some receiverView <- queryInterfaceContractId s.ccipOwner (toInterfaceContractId @CCIP.UserV1.Receiver.ICCIPReceiver s.globalContract)
-    CCIP.UserV1.Receiver.ccipOwner receiverView === s.ccipOwner
+    CCIP.UserV1.Receiver.owner receiverView === s.ccipOwner
     CCIP.UserV1.Receiver.requiredCCVs receiverView === []
     CCIP.UserV1.Receiver.receiverFinalityConfig receiverView === bakedInReceiverFinalityConfig

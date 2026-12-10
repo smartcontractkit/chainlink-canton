@@ -475,7 +475,8 @@ template CCIPSender
         -- CCIP.ClientV2.GetFeeResult (rounded to Numeric 0).
         interface instance CCIP.UserV1.Sender.ICCIPSender for CCIPSender where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
-                ccipOwner = owner
+                owner = owner
+                instanceId = instanceId
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
             iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with

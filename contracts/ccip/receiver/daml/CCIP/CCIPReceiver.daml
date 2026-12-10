@@ -7,7 +7,7 @@
 -- because ccipOwner is not a party on this contract.
 module CCIP.CCIPReceiver where
 
-import DA.Crypto.Text (BytesHex, keccak256)
+import DA.Crypto.Text (BytesHex)
 import DA.Action (foldlA)
 import DA.List (unique)
 import DA.Optional (fromSomeNote)
@@ -213,7 +213,8 @@ template CCIPReceiver
         -- read back from the router).
         interface instance CCIP.UserV1.Receiver.ICCIPReceiver for CCIPReceiver where
             view = CCIP.UserV1.Receiver.ICCIPReceiverView with
-                ccipOwner = owner
+                owner = owner
+                instanceId = instanceId
                 requiredCCVs = requiredCCVs
                 receiverFinalityConfig = receiverFinalityConfig
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext

@@ -67,9 +67,10 @@ data SenderGetFeeResult = SenderGetFeeResult
 
 data ICCIPSenderView = ICCIPSenderView
     with
-        -- The ccipOwner party that this sender contract is deployed for. This is used to
-        -- possibly differentiate between different CCIP deployments on the same chain.
-        ccipOwner : Party
+        -- The combination of owner & instanceId form the receiver's RawInstanceAddress and can be
+        -- used to address the receiver contract; should be globally unique.
+        owner : Party
+        instanceId : Text
         context : Splice.Api.Token.MetadataV1.ChoiceContext
 
 interface ICCIPSender where
