@@ -530,7 +530,8 @@ template GlobalTokenSenderReceiver
 
         interface instance CCIP.UserV1.Sender.ICCIPSender for GlobalTokenSenderReceiver where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
-                ccipOwner = ccipOwner
+                owner = ccipOwner
+                instanceId = instanceId
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
             iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @GlobalTokenSenderReceiver self) GetRequiredCCVsForSend with
@@ -564,7 +565,8 @@ template GlobalTokenSenderReceiver
 
         interface instance CCIP.UserV1.Receiver.ICCIPReceiver for GlobalTokenSenderReceiver where
             view = CCIP.UserV1.Receiver.ICCIPReceiverView with
-                ccipOwner = ccipOwner
+                owner = ccipOwner
+                instanceId = instanceId
                 requiredCCVs = requiredCCVs
                 receiverFinalityConfig = receiverFinalityConfig
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext

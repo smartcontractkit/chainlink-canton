@@ -56,9 +56,10 @@ data ReceiverExecuteResult = ReceiverExecuteResult
 
 data ICCIPReceiverView = ICCIPReceiverView
     with
-        -- The ccipOwner party that this receiver contract is deployed for. This is used to
-        -- possibly differentiate between different CCIP deployments on the same chain.
-        ccipOwner : Party
+        -- The combination of owner & instanceId form the receiver's RawInstanceAddress and can be
+        -- used to address the receiver contract; should be globally unique.
+        owner : Party
+        instanceId : Text
         -- Receiver-side CCV policy. Inert for token-only transfers, where the
         -- token pool decides CCV and finality requirements.
         requiredCCVs : [Chainlink.InstanceAddress.RawInstanceAddress]
