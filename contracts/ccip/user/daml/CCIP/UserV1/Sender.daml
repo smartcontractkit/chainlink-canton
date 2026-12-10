@@ -67,8 +67,8 @@ data SenderGetFeeResult = SenderGetFeeResult
 
 data ICCIPSenderView = ICCIPSenderView
     with
-        -- The combination of owner & instanceId form the receiver's RawInstanceAddress and can be
-        -- used to address the receiver contract; should be globally unique.
+        -- The combination of owner & instanceId forms the sender's RawInstanceAddress and can be
+        -- used to address the sender contract; should be globally unique.
         owner : Party
         instanceId : Text
         context : Splice.Api.Token.MetadataV1.ChoiceContext
