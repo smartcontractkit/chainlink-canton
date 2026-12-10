@@ -34,7 +34,7 @@ require (
 	github.com/smartcontractkit/chainlink-ccv v0.24.0
 	github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-303b6d18e114
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261117180805-a2fb88ff3710
-	github.com/smartcontractkit/chainlink-deployments-framework v0.130.0
+	github.com/smartcontractkit/chainlink-deployments-framework v0.131.0
 	github.com/smartcontractkit/freeport v0.1.3-0.20250828155247-add56fa28aad
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
 	github.com/smartcontractkit/mcms v0.56.3
@@ -281,7 +281,7 @@ require (
 	github.com/smartcontractkit/chainlink-aptos v0.0.0-20260428085939-5c70de12dbfc // indirect
 	github.com/smartcontractkit/chainlink-ccip/chains/solana v0.0.0-20260129103204-4c8453dd8139 // indirect
 	github.com/smartcontractkit/chainlink-ccip/chains/solana/gobindings v0.0.0-20261028235024-46426ab19422 // indirect
-	github.com/smartcontractkit/chainlink-ccv/deployment v0.1.1-0.20261125210421-303b6d18e114 // indirect
+	github.com/smartcontractkit/chainlink-ccv/deployment v0.2.0 // indirect
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d // indirect
 	github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261106154152-9426766b30a9 // indirect
 	github.com/smartcontractkit/chainlink-common/x/config v0.0.0-20260928140953-a9b0d3a04daa // indirect

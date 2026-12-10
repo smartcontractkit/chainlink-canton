@@ -68,7 +68,7 @@ func TestServer_GetTokenSenderReceiver(t *testing.T) {
 				InstanceAddress: globalTokenSenderReceiverAddress.InstanceAddress(),
 			}
 		}
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
@@ -145,7 +145,7 @@ func TestServer_PostPerPartyRouterFactory(t *testing.T) {
 		t.Helper()
 		mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 		mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
@@ -272,7 +272,7 @@ func TestServer_GetTokenAdminRegistryToken(t *testing.T) {
 		t.Helper()
 		mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 		mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
@@ -496,7 +496,7 @@ func TestServer_PostCCIPSend(t *testing.T) {
 				EntityName: "TransferFactory",
 			},
 		}}, true).Maybe()
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
@@ -972,7 +972,7 @@ func TestServer_PostCCIPSend(t *testing.T) {
 				},
 			}}, true)
 			mockActiveContractStore.EXPECT().Get(feeTokenConfigAddress.InstanceAddress()).Return(tokenConfigContract("feeTokenConfigContractId", feeInstrumentId, nil), true)
-			server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfgWithoutFeeTokens)
+			server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfgWithoutFeeTokens)
 			require.NoError(t, err)
 			client := makeClient(t, server)
 
@@ -1509,7 +1509,7 @@ func TestServer_PostCCIPExecute(t *testing.T) {
 		t.Helper()
 		mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 		mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
-		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+		server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 		require.NoError(t, err)
 		client := makeClient(t, server)
 
@@ -1892,7 +1892,7 @@ func TestServer_FilterContracts(t *testing.T) {
 	}
 	mockActiveContractStore := mocks.NewMockActiveContractStore(t)
 	mockActiveContractStore.EXPECT().RegisterTemplates(mock.Anything)
-	server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, cfg)
+	server, err := NewServer(t.Context(), zerolog.Nop(), mockActiveContractStore, nil, cfg)
 	require.NoError(t, err)
 
 	t.Run("All filters", func(t *testing.T) {
