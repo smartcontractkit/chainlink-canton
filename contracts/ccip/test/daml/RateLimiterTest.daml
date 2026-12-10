@@ -4,7 +4,7 @@ import Daml.Script
 
 import DA.Assert
 import DA.Optional (fromSome)
-import DA.Time (addRelTime, hours, milliseconds, seconds)
+import DA.Time (addRelTime, hours, microseconds, milliseconds, seconds)
 
 import qualified CCIP.RateLimiterV2
 
@@ -422,3 +422,88 @@ testRateLimiterRefillFractionalPrecision = script do
     consumed.consumed === 5100000000000000000.0
 
     debug "testRateLimiterRefillFractionalPrecision: PASSED"
+
+-- | Direct checks on fractionalRefill on both sides of the rate split's rounding
+-- | boundary (rate mod 1e6 below and above 5e5). The >= 5e5 side exercises the
+-- | negative-residual correction in divModMillion: dropping the quotient decrement
+-- | would keep the split rate-consistent while over-crediting the refill.
+testRateLimiterFractionalRefillRoundingBoundary : Script ()
+testRateLimiterFractionalRefillRoundingBoundary = script do
+    -- floor(999999 * 500000 / 1e6) = floor(499999.5) = 499999 (negative-residual side).
+    CCIP.RateLimiterV2.fractionalRefill 999999.0 500000 === 499999.0
+    -- floor(1500001 * 500000 / 1e6) = floor(750000.5) = 750000 (negative-residual side).
+    CCIP.RateLimiterV2.fractionalRefill 1500001.0 500000 === 750000.0
+    -- floor(1499999 * 500000 / 1e6) = floor(749999.5) = 749999 (positive-residual side).
+    CCIP.RateLimiterV2.fractionalRefill 1499999.0 500000 === 749999.0
+    -- floor(1000004 * 999999 / 1e6) = floor(1000002.999996) = 1000002 (positive-residual side).
+    CCIP.RateLimiterV2.fractionalRefill 1000004.0 999999 === 1000002.0
+    -- Exactly on the boundary (rate mod 1e6 == 5e5): the fixup normalizes whichever
+    -- way the rounding mode breaks the tie. floor(2500000 * 999999 / 1e6) = 2499997.
+    CCIP.RateLimiterV2.fractionalRefill 2500000.0 999999 === 2499997.0
+
+    debug "testRateLimiterFractionalRefillRoundingBoundary: PASSED"
+
+-- | End-to-end sub-second refill whose rate split takes the negative-residual
+-- | correction: without the quotient decrement the limiter would report 999999
+-- | available here instead of 499999.
+testRateLimiterRefillSubsecondRoundingBoundary : Script ()
+testRateLimiterRefillSubsecondRoundingBoundary = script do
+    poolOwner <- allocateParty "pool-owner"
+
+    now <- getTime
+    limiter <- submit poolOwner do
+        createCmd CCIP.RateLimiterV2.RateLimiter with
+            instanceId = "rl-subsecond-boundary"
+            poolInstanceId = "pool-1"
+            poolOwner = poolOwner
+            remoteChainSelector = 123.0
+            direction = CCIP.RateLimiterV2.RateLimitDirection_Outbound
+            mode = CCIP.RateLimiterV2.RateLimitMode_DefaultFinality
+            isEnabled = True
+            capacity = 1000000.0
+            rate = 999999.0
+            tokens = 0.0
+            lastUpdated = now
+
+    passTime (microseconds 500000) -- refill = floor(999999 * 0.5) = 499999
+
+    consumed <- submit poolOwner do
+        exerciseCmd limiter CCIP.RateLimiterV2.ConsumeCapacity with
+            requested = 499999.0
+    consumed.availableBeforeConsume === 499999.0
+    consumed.consumed === 499999.0
+
+    debug "testRateLimiterRefillSubsecondRoundingBoundary: PASSED"
+
+-- | End-to-end sub-second refill at the Numeric ceiling: the rate split takes the
+-- | corner shortcut with a nonzero remainder, and the fractional part must survive
+-- | the saturation logic (refill = floor((10^38 - 1) * 0.5) = 5e37 - 1, below
+-- | capacity so the cap does not mask it).
+testRateLimiterRefillMaxNumericSubsecond : Script ()
+testRateLimiterRefillMaxNumericSubsecond = script do
+    poolOwner <- allocateParty "pool-owner"
+
+    now <- getTime
+    limiter <- submit poolOwner do
+        createCmd CCIP.RateLimiterV2.RateLimiter with
+            instanceId = "rl-max-subsecond"
+            poolInstanceId = "pool-1"
+            poolOwner = poolOwner
+            remoteChainSelector = 123.0
+            direction = CCIP.RateLimiterV2.RateLimitDirection_Outbound
+            mode = CCIP.RateLimiterV2.RateLimitMode_DefaultFinality
+            isEnabled = True
+            capacity = 99999999999999999999999999999999999999.0
+            rate = 99999999999999999999999999999999999999.0
+            tokens = 0.0
+            lastUpdated = now
+
+    passTime (microseconds 500000)
+
+    consumed <- submit poolOwner do
+        exerciseCmd limiter CCIP.RateLimiterV2.ConsumeCapacity with
+            requested = 49999999999999999999999999999999999999.0
+    consumed.availableBeforeConsume === 49999999999999999999999999999999999999.0
+    consumed.consumed === 49999999999999999999999999999999999999.0
+
+    debug "testRateLimiterRefillMaxNumericSubsecond: PASSED"
