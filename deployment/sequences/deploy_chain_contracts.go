@@ -303,7 +303,7 @@ var DeployChainContracts = operations.NewSequence(
 				OptionalThreshold:      0,
 				ReceiverFinalityConfig: ccipcodec.FinalityConfig{WaitForFinality: &types.UNIT{}},
 			},
-			OwnerParty: types.PARTY(input.OwnerParty),
+			OwnerParty: types.PARTY(input.CCIPOwnerParty),
 		})
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("failed to deploy GlobalTokenSenderReceiver: %w", err)
