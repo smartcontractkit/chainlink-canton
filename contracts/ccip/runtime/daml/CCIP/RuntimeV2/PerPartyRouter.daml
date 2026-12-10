@@ -162,12 +162,12 @@ perPartyRouterInstanceIdPrefix = "per-party-router"
 
 -- | Derive the PerPartyRouter instanceId from the owner party.
 -- The user-provided instanceId in CreateRouter is deprecated.
--- Deriving the id as keccak256(partyId || prefix) yields a
+-- Deriving the id as keccak256(prefix || "-" || partyId) yields a
 -- fixed-size id (64 hex chars) that is unique per party, so it
 -- never needs to be stored to be recomputed.
 deriveRouterInstanceId : Party -> Text
 deriveRouterInstanceId partyOwner =
-    keccak256 (toHex (partyToText partyOwner <> perPartyRouterInstanceIdPrefix))
+    keccak256 (toHex (perPartyRouterInstanceIdPrefix <> "-" <> partyToText partyOwner))
 
 -- | Factory for creating PerPartyRouters.
 -- Tracks the parties that already own a router (one router per party). Map values
