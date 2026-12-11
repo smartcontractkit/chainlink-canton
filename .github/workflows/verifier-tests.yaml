@@ -1,0 +1,35 @@
+name: Verifier Tests
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-go:
+    name: Run Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v6
+      - name: Install Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: verifier/go.mod
+          cache-dependency-path: verifier/go.sum
+      - name: Run Go tests
+        run: |
+          cd verifier
+          go test -short -v -count=1 ./...
+      - name: Run devenv unit tests
+        # Only the pure unit-test packages; the env-dependent devenv tests (e2e,
+        # integration, load) each spin up full Canton LocalNets and are run by
+        # the dedicated ccip-e2e/ccip-load workflows against a shared devenv.
+        run: |
+          cd verifier/devenv
+          go test -short -v -count=1 ./ ./ledgertarget ./tests
