@@ -1,0 +1,129 @@
+-- | PerPartyRouterFactory CreateRouter tests
+-- Verifies that the router instanceId is derived from the party owner and that
+-- the deprecated user-provided instanceId is ignored.
+module CCIP.PerPartyRouterTest.PerPartyRouterFactoryTest where
+
+import Daml.Script
+
+import DA.Assert ((===))
+import DA.Crypto.Text (keccak256, toHex)
+import DA.Map qualified as Map
+import DA.Optional (fromSome)
+
+import qualified Chainlink.InstanceAddress
+
+import qualified CCIP.RuntimeV2.PerPartyRouter
+
+testDeps : CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterDeps
+testDeps = CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterDeps with
+  onRamp = Chainlink.InstanceAddress.RawInstanceAddress "onramp-test@owner"
+  offRamp = Chainlink.InstanceAddress.RawInstanceAddress "offramp-test@owner"
+  globalConfig = Chainlink.InstanceAddress.RawInstanceAddress "gc-test@owner"
+  tokenAdminRegistry = Chainlink.InstanceAddress.RawInstanceAddress "tar-test@owner"
+  feeQuoter = Chainlink.InstanceAddress.RawInstanceAddress "fq-test@owner"
+  rmnRemote = Chainlink.InstanceAddress.RawInstanceAddress "rmn-test@owner"
+
+-- | The derivation is pinned to an independently computed keccak256 vector for a
+-- fixed party, so a broken or constant helper cannot pass.
+-- Vector: keccak256(utf8("per-party-router" <> "-" <> "router-owner-1"))
+--       = 868337aa45e3cde42d46bd86ac3494cfa2bee80a2525484b6cdf5bd1c7936a05
+-- (computed off-chain; the input convention matches MCMS.CryptoTest's keccak vector)
+testDeriveRouterInstanceIdMatchesKeccakVector : Script ()
+testDeriveRouterInstanceIdMatchesKeccakVector = script do
+  Some fixedParty <- pure (partyFromText "router-owner-1")
+  CCIP.RuntimeV2.PerPartyRouter.deriveRouterInstanceId fixedParty
+    === "868337aa45e3cde42d46bd86ac3494cfa2bee80a2525484b6cdf5bd1c7936a05"
+
+-- | Distinct parties must derive distinct router instanceIds; this is what
+-- replaces the removed explicit instanceId collision check.
+testDeriveRouterInstanceIdDistinctPerParty : Script ()
+testDeriveRouterInstanceIdDistinctPerParty = script do
+  partyOwner <- allocateParty "router-owner-1"
+  otherOwner <- allocateParty "router-owner-2"
+  assertMsg "distinct parties must derive distinct router instanceIds" $
+    CCIP.RuntimeV2.PerPartyRouter.deriveRouterInstanceId partyOwner
+      /= CCIP.RuntimeV2.PerPartyRouter.deriveRouterInstanceId otherOwner
+
+-- | CreateRouter derives the router instanceId from the party owner; the
+-- user-provided instanceId is deprecated and ignored. The factory records the
+-- router in registeredRouters under the party key, without storing the
+-- instanceId.
+testCreateRouterDerivesInstanceIdFromParty : Script ()
+testCreateRouterDerivesInstanceIdFromParty = script do
+  ccipOwner <- allocateParty "ccip_owner"
+  partyOwner <- allocateParty "party_owner"
+  otherOwner <- allocateParty "other_owner"
+
+  factoryCid <- submit ccipOwner do
+    createCmd CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterFactory with
+      instanceId = "factory-test"
+      ccipOwner
+      deps = testDeps
+      registeredRouters = Map.empty
+
+  -- The factory is signed by ccipOwner only, so the router owner needs its disclosure.
+  disclosedFactory <- fromSome <$> queryDisclosure ccipOwner factoryCid
+
+  -- The deprecated user-provided instanceId is ignored regardless of content.
+  result <- submit (actAs partyOwner <> disclose disclosedFactory) do
+    exerciseCmd factoryCid CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = "user-chosen-instance-id"
+      feeTransferLifetime = None
+
+  -- Expected id computed here from the party instead of via deriveRouterInstanceId,
+  -- so the choice wiring is verified independently of the helper.
+  let expectedInstanceId = keccak256 (toHex ("per-party-router" <> "-" <> partyToText partyOwner))
+  router <- fromSome <$> queryContractId partyOwner result.router
+  router.instanceId === expectedInstanceId
+  router.partyOwner === partyOwner
+
+  factory <- fromSome <$> queryContractId ccipOwner result.factory
+  Map.toList factory.registeredRouters === [(partyOwner, "")]
+
+  -- A different party gets a distinct instanceId from the same factory, so
+  -- instanceIds cannot collide across parties.
+  disclosedFactory2 <- fromSome <$> queryDisclosure ccipOwner result.factory
+  otherResult <- submit (actAs otherOwner <> disclose disclosedFactory2) do
+    exerciseCmd result.factory CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner = otherOwner
+      instanceId = "user-chosen-instance-id"
+      feeTransferLifetime = None
+
+  otherRouter <- fromSome <$> queryContractId otherOwner otherResult.router
+  otherRouter.instanceId === keccak256 (toHex ("per-party-router" <> "-" <> partyToText otherOwner))
+  assertMsg "router instanceIds must be distinct per party" $
+    otherRouter.instanceId /= router.instanceId
+
+  otherFactory <- fromSome <$> queryContractId ccipOwner otherResult.factory
+  Map.toList otherFactory.registeredRouters
+    === Map.toList (Map.fromList [(partyOwner, ""), (otherOwner, "")])
+
+-- | A party can never hold two routers, which the messageId replay protection
+-- on the execution path depends on.
+testCreateRouterRejectsSecondRouterForSameParty : Script ()
+testCreateRouterRejectsSecondRouterForSameParty = script do
+  ccipOwner <- allocateParty "ccip_owner"
+  partyOwner <- allocateParty "party_owner"
+
+  factoryCid <- submit ccipOwner do
+    createCmd CCIP.RuntimeV2.PerPartyRouter.PerPartyRouterFactory with
+      instanceId = "factory-test"
+      ccipOwner
+      deps = testDeps
+      registeredRouters = Map.empty
+
+  disclosedFactory <- fromSome <$> queryDisclosure ccipOwner factoryCid
+
+  result <- submit (actAs partyOwner <> disclose disclosedFactory) do
+    exerciseCmd factoryCid CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = ""
+      feeTransferLifetime = None
+
+  disclosedFactory2 <- fromSome <$> queryDisclosure ccipOwner result.factory
+  submitMustFail (actAs partyOwner <> disclose disclosedFactory2) do
+    exerciseCmd result.factory CCIP.RuntimeV2.PerPartyRouter.CreateRouter with
+      partyOwner
+      instanceId = ""
+      feeTransferLifetime = None

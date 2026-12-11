@@ -32,7 +32,7 @@ var (
 
 const (
 	PackageName = "ccip-runtime-v2"
-	PackageID   = "00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9"
+	PackageID   = "af790629d181e25c2b4b3ad54fefeec0a97a25da4e43ba6b1fc22416535c088b"
 	SDKVersion  = "3.4.11"
 )
 

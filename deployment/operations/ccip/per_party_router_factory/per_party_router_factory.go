@@ -39,9 +39,8 @@ var CreateRouter = contract.NewExercise(contract.ExerciseParams[ccipruntime.Crea
 	Description:  "Creates a new PerPartyRouter using the PerPartyRouterFactory",
 	ContractType: ContractType,
 	Validate: func(input ccipruntime.CreateRouter) error {
-		if input.InstanceId == "" {
-			return errors.New("instance ID cannot be empty")
-		}
+		// input.InstanceId is deprecated and ignored on-chain: the factory derives the
+		// instanceId from input.PartyOwner. Only the router owner is validated.
 		if input.PartyOwner == "" {
 			return errors.New("router owner cannot be empty")
 		}
