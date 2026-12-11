@@ -281,6 +281,7 @@ template CCIPSender
                 pure CCIP.UserV1.Sender.SenderGetFeeResult with
                     feeResult = quote
                     poolQuote = quotedTokenSendFee
+                    context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
         nonconsuming choice GetFee : GetFeeResult
             with
@@ -474,7 +475,9 @@ template CCIPSender
         -- CCIP.ClientV2.GetFeeResult (rounded to Numeric 0).
         interface instance CCIP.UserV1.Sender.ICCIPSender for CCIPSender where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
-                ccipOwner = owner
+                owner = owner
+                instanceId = instanceId
+                context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
             iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with
                 destinationChainSelector = arg.destinationChainSelector
@@ -493,6 +496,10 @@ template CCIPSender
                     executorInput = fmap toLocalExecutorInput arg.executorInput
                     context = arg.context
 
+            -- Intentionally not checking the caller to be the owner here.
+            -- This theoretically allows any party to send on this contract, provided they have visibility over
+            -- the necessary contracts.
+            -- See documentation of the CCIP.UserV1.Sender.ICCIPSender_Send choice for details.
             iccipSender_sendImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) Send with
                 destinationChainSelector = arg.destinationChainSelector
                 message = arg.message
