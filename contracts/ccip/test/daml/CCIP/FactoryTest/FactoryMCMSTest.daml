@@ -613,6 +613,8 @@ testDeployPerPartyRouterFactory_MCMS = script do
 testDeployGlobalTokenSenderReceiver_MCMS : Script ()
 testDeployGlobalTokenSenderReceiver_MCMS = script do
   mcmsParty <- allocateParty "mcms_party"
+  observer1 <- allocateParty "observer1"
+  observer2 <- allocateParty "observer2"
 
   let factoryInstanceId = "factory-global-sr"
 
@@ -629,6 +631,7 @@ testDeployGlobalTokenSenderReceiver_MCMS = script do
   let targetAsMcmsReceiver = toInterfaceContractId @MCMSReceiver factoryCid
   let params = CCIP.FactoryV2.DeployGlobalTokenSenderReceiverParams with
         instanceId = "global-sr-1"
+        observers = [observer1, observer2]
         requiredCCVs = []
         optionalCCVs = []
         optionalThreshold = 0

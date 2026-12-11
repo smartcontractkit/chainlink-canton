@@ -81,7 +81,8 @@ func TestServer_GetTokenSenderReceiver(t *testing.T) {
 
 		globalTokenSenderReceiver := globaltokensenderreceiver.GlobalTokenSenderReceiver{
 			InstanceId:             types.TEXT(globalTokenSenderReceiverAddress.InstanceID()),
-			CcipOwner:              types.PARTY(globalTokenSenderReceiverAddress.Owner()),
+			Owner:                  types.PARTY(globalTokenSenderReceiverAddress.Owner()),
+			Observers:              nil,
 			ReceiverFinalityConfig: ccipcodec.FinalityConfig{WaitForFinality: &types.UNIT{}},
 		}
 		mockActiveContractStore.EXPECT().Get(globalTokenSenderReceiverAddress.InstanceAddress()).Return(&apiv2.ActiveContract{CreatedEvent: &apiv2.CreatedEvent{

@@ -275,7 +275,8 @@ var DeployChainContractsFromFactory = operations.NewSequence(
 		}
 		globalTokenSenderReceiverTemplate := globaltokensenderreceiver.GlobalTokenSenderReceiver{
 			InstanceId:             types.TEXT(globalTokenSenderReceiverInstanceID),
-			CcipOwner:              ccipOwnerParty,
+			Owner:                  ccipOwnerParty,
+			Observers:              nil,
 			RequiredCCVs:           nil,
 			OptionalCCVs:           nil,
 			ReceiverFinalityConfig: ccipcodec.FinalityConfig{WaitForFinality: &types.UNIT{}},
