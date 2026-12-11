@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.4.0...eds/v1.4.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* Increase and make gRPC receive limit configurable ([#1321](https://github.com/smartcontractkit/chainlink-canton/issues/1321)) ([ac531d0](https://github.com/smartcontractkit/chainlink-canton/commit/ac531d0f4e3127c2aa54e8924f64115b0e45e2d2))
+
 ## [1.4.0](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.3.0...eds/v1.4.0) (2026-12-09)
 
 
