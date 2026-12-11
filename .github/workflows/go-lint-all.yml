@@ -46,6 +46,8 @@ jobs:
           - authentication
           - contracts
           - eds
+          - verifier
+          - verifier/devenv
           - integration-tests
           - party-ceremony
           - party-ceremony/integration-tests
