@@ -40,7 +40,7 @@ var (
 
 const (
 	PackageName = "ccip-factory-v2"
-	PackageID   = "960e73eeb27332051c7a2d7dafad3dc91318f5ba3bd5d147d9533b2adc54699b"
+	PackageID   = "51b4adf6eaf4766a8f69a731013560a6d94dade0e4d2b3167a3ff1bc1908f80f"
 	SDKVersion  = "3.4.11"
 )
 

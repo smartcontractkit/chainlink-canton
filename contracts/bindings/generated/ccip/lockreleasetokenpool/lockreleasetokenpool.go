@@ -29,7 +29,7 @@ var (
 
 const (
 	PackageName = "ccip-lock-release-token-pool-v2"
-	PackageID   = "d2e86714143ac19c9ca5f9b1742f100799fae6431b7f0294eb9be55450bc393d"
+	PackageID   = "bd6e7bb23cd1f7cefa082e6f052913376f0e4769483e7f92b7a6ceae9d0d0058"
 	SDKVersion  = "3.4.11"
 )
 

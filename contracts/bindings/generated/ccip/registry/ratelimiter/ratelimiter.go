@@ -24,7 +24,7 @@ var (
 
 const (
 	PackageName = "ccip-registry-rate-limiter-v2"
-	PackageID   = "b720326e9b947af65e8d43a82210183505b5ad9227f1a4a9cb37cf76f50fbea3"
+	PackageID   = "41842ca87cc41756973a408444a4ffa787d0bd659ab423f85e6beb2dc5e5f07d"
 	SDKVersion  = "3.4.11"
 )
 
@@ -35,7 +35,7 @@ type Template interface {
 
 const (
 	RateLimiterContextKey = types.TEXT("rate-limiter")
-	MaxTruncatableTokens  = types.NUMERIC("9223372036854775807.0000000000")
+	MaxNumeric            = types.NUMERIC("99999999999999999999999999999999999999.")
 )
 
 func argsToMap(args any) map[string]any {
