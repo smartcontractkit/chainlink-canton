@@ -32,7 +32,7 @@ require (
 	github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-303b6d18e114
 	github.com/smartcontractkit/chainlink-ccv/deployment v0.2.0
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261117180805-a2fb88ff3710
-	github.com/smartcontractkit/chainlink-deployments-framework v0.132.0
+	github.com/smartcontractkit/chainlink-deployments-framework v0.134.1
 	github.com/smartcontractkit/chainlink-evm/gethwrappers v0.0.0-20261002202636-d1ee27b0b587
 	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.3
 	github.com/smartcontractkit/chainlink-testing-framework/wasp v1.53.0
@@ -517,7 +517,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.4 // indirect
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/arch v0.22.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

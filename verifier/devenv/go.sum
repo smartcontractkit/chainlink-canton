@@ -1207,8 +1207,8 @@ github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.202611061
 github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261106154152-9426766b30a9/go.mod h1:Scyk7O80fde5rJF3Ty3fEE3xiS6j84eWbu8/2gl3pIY=
 github.com/smartcontractkit/chainlink-common/x/config v0.0.0-20260928140953-a9b0d3a04daa h1:7yIjZpk1mYYu630yXcGR7N+a+pcAHvn4OHlfhJK8GGY=
 github.com/smartcontractkit/chainlink-common/x/config v0.0.0-20260928140953-a9b0d3a04daa/go.mod h1:nfT8vdE44iAlhDWDV6PaBWucxZZAcDsgGkZ+D0kHpAI=
-github.com/smartcontractkit/chainlink-deployments-framework v0.132.0 h1:DvQj4LjNfH17MwwV/XCrpMNDg3lMHS++soSYeVA7yGI=
-github.com/smartcontractkit/chainlink-deployments-framework v0.132.0/go.mod h1:S6npzCWiQCqCvfGHP33VXJASllAzeQt7z4j6wu3foPM=
+github.com/smartcontractkit/chainlink-deployments-framework v0.134.1 h1:zyjoxFWQUGKdaeQku1sc6JIvcmUFjUxF7sr/TSnqe4A=
+github.com/smartcontractkit/chainlink-deployments-framework v0.134.1/go.mod h1:S6npzCWiQCqCvfGHP33VXJASllAzeQt7z4j6wu3foPM=
 github.com/smartcontractkit/chainlink-evm v0.3.4-0.20261002202636-d1ee27b0b587 h1:waQc+D77xOZ+AIEHtNR44Y54MdgqjEv6XDfa1qxBSh8=
 github.com/smartcontractkit/chainlink-evm v0.3.4-0.20261002202636-d1ee27b0b587/go.mod h1:r8xuVq198XVbQSIfq5N5+W+ubnTmsjht/fn8xwAwYYw=
 github.com/smartcontractkit/chainlink-evm/gethwrappers v0.0.0-20261002202636-d1ee27b0b587 h1:LmH8Oxsjo49qtuFEE99CmYvytyB+jtELl14dyO3h02o=
@@ -1578,8 +1578,8 @@ golang.org/x/crypto v0.0.0-20210921155107-089bfa567519/go.mod h1:GvvjBRRGRdwPK5y
 golang.org/x/crypto v0.0.0-20220214200702-86341886e292/go.mod h1:IxCIyHEi3zRg3s0A5j5BB6A9Jmi73HwBIUl50j+osU4=
 golang.org/x/crypto v0.19.0/go.mod h1:Iy9bg/ha4yyC70EfRS8jz+B6ybOBKMaSxLj6P6oBDfU=
 golang.org/x/crypto v0.20.0/go.mod h1:Xwo95rrVNIoSMx9wa1JroENMToLWn3RNVrTBpLHgZPQ=
-golang.org/x/crypto v0.59.0 h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
-golang.org/x/crypto v0.59.0/go.mod h1:veDyUwATGs3c+vN3VfTbzViMGXeTBk3WyhBOkn+F/4U=
+golang.org/x/crypto v0.60.0 h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=
+golang.org/x/crypto v0.60.0/go.mod h1:NhOHI5RBk/SM9yMD4GtHS6kNo+dnvAWYDXffMinM6+U=
 golang.org/x/exp v0.0.0-20180321215751-8460e604b9de/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
 golang.org/x/exp v0.0.0-20190121172915-509febef88a4/go.mod h1:CJ0aWSM057203Lf6IL+f9T1iT9GByDxfZKAQTCR3kQA=
 golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e h1:HgI6W1OolKK6tcV74is+rl9SMT0njsHlp0TbQiGXI/A=
