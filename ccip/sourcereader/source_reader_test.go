@@ -8,14 +8,22 @@ import (
 	"io"
 	"math"
 	"math/big"
+	"net"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 
 	ledgerv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -1240,6 +1248,316 @@ func TestSourceReader_FetchMessageSentEvents(t *testing.T) {
 		events, err := reader.FetchMessageSentEvents(ctx, 1, 5)
 		require.NoError(t, err)
 		require.Empty(t, events)
+	})
+}
+
+// fullShapeEventFormatRequestsBlob reports whether any template filter in the event format
+// requests the raw CreatedEventBlob, which the reader must never do.
+func fullShapeEventFormatRequestsBlob(eventFormat *ledgerv2.EventFormat) bool {
+	for _, filters := range eventFormat.GetFiltersByParty() {
+		for _, cumulative := range filters.GetCumulative() {
+			if cumulative.GetTemplateFilter().GetIncludeCreatedEventBlob() {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// The reader's GetUpdates request must carry verbose create arguments (needed for event
+// decoding) and must never request the raw CreatedEventBlob (which the reader never
+// consumes and which roughly doubles the response size for large contracts).
+func TestSourceReader_FetchMessageSentEvents_RequestShape(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	const ccipOwner = "owner-party"
+	const nopParty = "node-operator-party"
+	var (
+		templateID = contracts.TemplateID{
+			PackageID:  core.PackageName,
+			ModuleName: "CCIP.Events",
+			EntityName: "CCIPMessageSent",
+		}
+	)
+
+	updateClient := mocks.NewMockUpdateServiceClient(t)
+	updateClient.EXPECT().GetUpdates(mock.Anything, mock.MatchedBy(func(req *ledgerv2.GetUpdatesRequest) bool {
+		eventFormat := req.GetUpdateFormat().GetIncludeTransactions().GetEventFormat()
+		if !eventFormat.GetVerbose() {
+			return false
+		}
+
+		return !fullShapeEventFormatRequestsBlob(eventFormat)
+	})).Return(&fakeUpdateStream{ctx: ctx}, nil).Once()
+
+	reader := &sourceReader{
+		lggr:                logger.Test(t),
+		updateServiceClient: updateClient,
+		config: ReaderConfig{
+			NodeOperatorParty:         nopParty,
+			CCIPOwnerParty:            ccipOwner,
+			CCIPMessageSentTemplateID: templateID,
+		},
+	}
+
+	events, err := reader.FetchMessageSentEvents(ctx, 1, 10)
+	require.NoError(t, err)
+	require.Empty(t, events)
+}
+
+// A response beyond the configured receive limit cannot be skipped: the Ledger API has no
+// smaller representation of an update (create arguments are always delivered in full), so
+// the whole fetch must fail with the underlying error.
+func TestSourceReader_FetchMessageSentEvents_OversizedResponseFailsCall(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	tooLargeErr := status.Error(codes.ResourceExhausted, "grpc: received message larger than max (5242880 vs. 4194304)")
+
+	updateClient := mocks.NewMockUpdateServiceClient(t)
+	updateClient.EXPECT().GetUpdates(mock.Anything, mock.Anything).Return(&fakeUpdateStream{ctx: ctx, err: tooLargeErr}, nil).Once()
+
+	reader := &sourceReader{
+		lggr:                logger.Test(t),
+		updateServiceClient: updateClient,
+		config: ReaderConfig{
+			NodeOperatorParty:         "node-operator-party",
+			CCIPOwnerParty:            "owner-party",
+			CCIPMessageSentTemplateID: contracts.TemplateID{PackageID: core.PackageName, ModuleName: "CCIP.Events", EntityName: "CCIPMessageSent"},
+		},
+	}
+
+	_, err := reader.FetchMessageSentEvents(ctx, 1, 10)
+	require.Error(t, err)
+	require.ErrorIs(t, err, tooLargeErr)
+}
+
+// fakeShapeAwareUpdateServer serves GetUpdates over a real gRPC connection, delivering one
+// huge transaction and respecting BeginExclusive. Full-shape requests are recorded so tests
+// can assert on the requested representations.
+type fakeShapeAwareUpdateServer struct {
+	ledgerv2.UnimplementedUpdateServiceServer
+	tx *ledgerv2.Transaction
+
+	mu       sync.Mutex
+	fullReqs []*ledgerv2.GetUpdatesRequest
+}
+
+func (f *fakeShapeAwareUpdateServer) fullShapeRequests() []*ledgerv2.GetUpdatesRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]*ledgerv2.GetUpdatesRequest(nil), f.fullReqs...)
+}
+
+func (f *fakeShapeAwareUpdateServer) GetUpdates(req *ledgerv2.GetUpdatesRequest, stream grpc.ServerStreamingServer[ledgerv2.GetUpdatesResponse]) error {
+	f.mu.Lock()
+	f.fullReqs = append(f.fullReqs, req)
+	f.mu.Unlock()
+
+	if req.GetBeginExclusive() >= f.tx.GetOffset() {
+		return nil // resumed behind the transaction: nothing left in the range
+	}
+
+	return stream.Send(&ledgerv2.GetUpdatesResponse{Update: &ledgerv2.GetUpdatesResponse_Transaction{Transaction: f.tx}})
+}
+
+// End-to-end over a real gRPC connection: a transaction far beyond grpc-go's 4MiB default
+// receive limit is received with the raised limit, and fails the fetch at the 4MiB default
+// (it cannot be skipped).
+func TestSourceReader_FetchMessageSentEvents_LargeUpdateOverBufconn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	const ccipOwner = "owner-party"
+	const nopParty = "node-operator-party"
+	var (
+		templateID = contracts.TemplateID{
+			PackageID:  core.PackageName,
+			ModuleName: "CCIP.Events",
+			EntityName: "CCIPMessageSent",
+		}
+	)
+
+	ccvIssuer := protocol.Keccak256([]byte("issuer1"))
+	execIssuer := protocol.Keccak256([]byte("executor"))
+	networkIssuer := protocol.Keccak256([]byte("network"))
+
+	bindingReceipts := []events.Receipt{
+		{IssuerAddress: types.TEXT(hex.EncodeToString(ccvIssuer[:])), DestGasLimit: 100000, DestBytesOverhead: 500, FeeTokenAmount: types.NUMERIC("1000000."), ExtraArgs: types.TEXT("")},
+		{IssuerAddress: types.TEXT(hex.EncodeToString(execIssuer[:])), DestGasLimit: 0, DestBytesOverhead: 0, FeeTokenAmount: types.NUMERIC("500000."), ExtraArgs: types.TEXT("")},
+		{IssuerAddress: types.TEXT(hex.EncodeToString(networkIssuer[:])), DestGasLimit: 0, DestBytesOverhead: 0, FeeTokenAmount: types.NUMERIC("500000."), ExtraArgs: types.TEXT("")},
+	}
+	receiptsWithBlobs, err := receiptsBindingToProtocol(bindingReceipts)
+	require.NoError(t, err)
+
+	structure, err := protocol.ParseReceiptStructure(receiptsWithBlobs, 1, 0)
+	require.NoError(t, err)
+
+	ccvAndExecutorHash, err := protocol.ComputeCCVAndExecutorHash(structure.CCVAddresses, structure.ExecutorAddress)
+	require.NoError(t, err)
+
+	newReceiptRecord := func(issuerType string, issuer []byte, destGasLimit int64, destBytesOverhead int64, feeTokenAmount string) *ledgerv2.Value {
+		return &ledgerv2.Value{Sum: &ledgerv2.Value_Record{Record: &ledgerv2.Record{
+			Fields: []*ledgerv2.RecordField{
+				{Label: ccipMessageSentEventReceiptIssuerTypeLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Text{Text: issuerType}}},
+				{Label: ccipMessageSentEventReceiptIssuerAddressLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Text{Text: hex.EncodeToString(issuer)}}},
+				{Label: ccipMessageSentEventReceiptDestGasLimitLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Int64{Int64: destGasLimit}}},
+				{Label: ccipMessageSentEventReceiptDestBytesOverheadLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Int64{Int64: destBytesOverhead}}},
+				{Label: ccipMessageSentEventReceiptFeeTokenAmountLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Numeric{Numeric: feeTokenAmount}}},
+				{Label: ccipMessageSentEventReceiptExtraArgsLabel, Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Text{Text: ""}}},
+			},
+		}}}
+	}
+	receiptsList := &ledgerv2.List{Elements: []*ledgerv2.Value{
+		newReceiptRecord("ccv", ccvIssuer[:], 100000, 500, "1000000."),
+		newReceiptRecord("executor", execIssuer[:], 0, 0, "500000."),
+		newReceiptRecord("network", networkIssuer[:], 0, 0, "500000."),
+	}}
+
+	msg, err := protocol.NewMessage(
+		protocol.ChainSelector(1),
+		protocol.ChainSelector(2),
+		protocol.SequenceNumber(7),
+		protocol.UnknownAddress{0x01},
+		protocol.UnknownAddress{0x02},
+		1,
+		100,
+		200,
+		ccvAndExecutorHash,
+		protocol.UnknownAddress{0x03},
+		protocol.UnknownAddress{0x04},
+		[]byte{0xAA},
+		[]byte{0xBB},
+		nil,
+	)
+	require.NoError(t, err)
+
+	encodedMsg, err := msg.Encode()
+	require.NoError(t, err)
+	msgID := msg.MustMessageID()
+	msgIDHex := hex.EncodeToString(msgID[:])
+	encodedMsgHex := hex.EncodeToString(encodedMsg)
+
+	// A ~6MiB verifier blob pushes the serialized create arguments past the 4MiB
+	// grpc-go default receive limit while keeping the event itself decodable.
+	hugeBlobHex := strings.Repeat("ab", 3<<20)
+
+	newFullTx := func(offset int64) *ledgerv2.Transaction {
+		created := &ledgerv2.CreatedEvent{
+			TemplateId:  templateID.ToLedgerIdentifier(),
+			Signatories: []string{ccipOwner},
+			CreateArguments: &ledgerv2.Record{
+				Fields: []*ledgerv2.RecordField{
+					{
+						Label: ccipMessageSentCCIPOwnerLabel,
+						Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Party{Party: ccipOwner}},
+					},
+					{
+						Label: ccipMessageSentEventLabel,
+						Value: &ledgerv2.Value{
+							Sum: &ledgerv2.Value_Record{
+								Record: &ledgerv2.Record{
+									Fields: []*ledgerv2.RecordField{
+										{
+											Label: ccipMessageSentEventDestChainSelectorLabel,
+											Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Int64{Int64: 2}},
+										},
+										{
+											Label: ccipMessageSentEventSequenceNumberLabel,
+											Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Int64{Int64: 7}},
+										},
+										{
+											Label: ccipMessageSentEventMessageIDLabel,
+											Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Text{Text: msgIDHex}},
+										},
+										{
+											Label: ccipMessageSentEventEncodedMessageLabel,
+											Value: &ledgerv2.Value{Sum: &ledgerv2.Value_Text{Text: encodedMsgHex}},
+										},
+										{
+											Label: ccipMessageSentEventVerifierBlobsLabel,
+											Value: &ledgerv2.Value{
+												Sum: &ledgerv2.Value_List{
+													List: &ledgerv2.List{Elements: []*ledgerv2.Value{
+														{Sum: &ledgerv2.Value_Text{Text: hugeBlobHex}},
+													}},
+												},
+											},
+										},
+										{
+											Label: ccipMessageSentEventReceiptsLabel,
+											Value: &ledgerv2.Value{
+												Sum: &ledgerv2.Value_List{
+													List: receiptsList,
+												},
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		}
+
+		return &ledgerv2.Transaction{
+			UpdateId: "0xdeadbeef",
+			Offset:   offset,
+			Events:   []*ledgerv2.Event{{Event: &ledgerv2.Event_Created{Created: created}}},
+		}
+	}
+
+	listener := bufconn.Listen(1 << 24) // 16MiB: large enough to buffer the biggest test message
+	server := grpc.NewServer()
+	fakeServer := &fakeShapeAwareUpdateServer{tx: newFullTx(5)}
+	ledgerv2.RegisterUpdateServiceServer(server, fakeServer)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { server.Stop(); _ = listener.Close() })
+
+	newReader := func(recvLimit int) chainaccess.SourceReader {
+		reader, err := NewSourceReader(
+			logger.Test(t),
+			"passthrough:///bufnet",
+			ReaderConfig{
+				NodeOperatorParty:         nopParty,
+				CCIPOwnerParty:            ccipOwner,
+				CCIPMessageSentTemplateID: templateID,
+				MaxGRPCRecvMsgSizeBytes:   recvLimit,
+			},
+			contracts.InstanceAddress{},
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+				return listener.DialContext(ctx)
+			}),
+		)
+		require.NoError(t, err)
+
+		return reader
+	}
+
+	t.Run("raised limit receives the oversized update", func(t *testing.T) {
+		t.Parallel()
+		reader := newReader(DefaultMaxGRPCRecvMsgSizeBytes)
+		events, err := reader.FetchMessageSentEvents(ctx, 1, 10)
+		require.NoError(t, err)
+		require.Len(t, events, 1)
+
+		// The reader must never request the raw CreatedEventBlob.
+		for _, req := range fakeServer.fullShapeRequests() {
+			eventFormat := req.GetUpdateFormat().GetIncludeTransactions().GetEventFormat()
+			require.False(t, fullShapeEventFormatRequestsBlob(eventFormat), "reader must not request the CreatedEventBlob")
+		}
+	})
+
+	t.Run("default limit fails the fetch", func(t *testing.T) {
+		t.Parallel()
+		reader := newReader(4 << 20)
+		_, err = reader.FetchMessageSentEvents(ctx, 1, 10)
+		require.Error(t, err)
+		require.ErrorContains(t, err, "received message larger than max")
 	})
 }
 

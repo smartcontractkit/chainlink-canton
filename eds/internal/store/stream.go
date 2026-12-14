@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	apiv2 "github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2"
 	"github.com/jpillora/backoff"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type FiltersByParty map[string]*apiv2.Filters
@@ -132,6 +135,15 @@ func (s *BackfilledStream) backfill(
 				return nil
 			}
 			if err != nil {
+				if isRecvMessageTooLarge(err) {
+					// The Ledger API has no smaller representation of an active contract:
+					// create arguments are always delivered in full (Verbose only toggles
+					// field labels), so this entry cannot be located or skipped. Failing
+					// closed here is loud and actionable; the limit is sized to make this
+					// unreachable in practice (see config.DefaultMaxGRPCRecvMsgSizeBytes).
+					return fmt.Errorf("failed to receive active contract (the active contract set contains a contract whose response exceeds the configured gRPC receive limit; increase node.max_grpc_recv_msg_size_bytes): %w", err)
+				}
+
 				return fmt.Errorf("failed to receive active contract: %w", err)
 			}
 
@@ -180,7 +192,9 @@ func (s *BackfilledStream) stream(
 	defer uptimeTicker.Stop()
 
 	// Fail-closed policy: reconnecting is pointless if streams never become
-	// live or cannot be re-established at all.
+	// live or cannot be re-established at all. An update that cannot be received at the
+	// configured limit is not retryable at all and fails the stream immediately (see the
+	// oversized-update handling in the receive loop).
 	budget := &reconnectBudget{
 		maxEmptyReconnects: streamConfig.MaxEmptyReconnects,
 		maxDisconnected:    streamConfig.MaxDisconnected,
@@ -218,7 +232,22 @@ func (s *BackfilledStream) stream(
 					break reconnect
 				}
 				if err != nil {
+					if isRecvMessageTooLarge(err) {
+						// The Ledger API has no smaller representation of an update:
+						// create arguments are always delivered in full (Verbose only
+						// toggles field labels), so this update cannot be located or
+						// skipped. Reconnecting cannot help either - the update stays at
+						// this offset forever - and this incarnation may already be live
+						// (updates received earlier or the liveness grace), which would
+						// reset the reconnect budget and retry the same offset
+						// indefinitely, leaving the store stale. So fail closed
+						// immediately with an actionable error; the limit is sized to
+						// make this unreachable in practice (see
+						// config.DefaultMaxGRPCRecvMsgSizeBytes).
+						return fmt.Errorf("update at offset %d exceeds the configured gRPC receive limit and cannot be received or skipped: %w (increase node.max_grpc_recv_msg_size_bytes)", offset, err)
+					}
 					s.logger.Warn().Err(err).Msg("Update stream closed by server, reconnecting")
+
 					break reconnect
 				}
 			case <-graceTimer:
@@ -239,8 +268,14 @@ func (s *BackfilledStream) stream(
 				}
 			case resp, ok := <-updateChan:
 				if !ok {
-					// updateChan closed; err was already sent on errChan, inner loop will handle it
-					break reconnect
+					// updateChan closed; the terminal error (or EOF) is buffered on
+					// errChan. Both channels became ready at once, so this case may have
+					// won the select against the buffered error. Disable this case and
+					// keep selecting so the error handler above consumes the terminal
+					// error: breaking here could discard it and reconnect without the
+					// diagnostic (e.g. bypassing the oversized-update failure).
+					updateChan = nil
+					continue
 				}
 				if transaction, ok := resp.GetUpdate().(*apiv2.GetUpdatesResponse_Transaction); ok {
 					// A real update is proof of health: reset the reconnect backoff.
@@ -460,4 +495,15 @@ func ReceiveFromStream[T any](ctx context.Context, stream grpc.ServerStreamingCl
 	}()
 
 	return respChan, errChan
+}
+
+// isRecvMessageTooLarge reports whether err is gRPC's receive-overflow error, i.e. the next
+// ledger element cannot be received at the configured receive limit. Other
+// ResourceExhausted errors (server overload, rate limiting) are not skippable.
+func isRecvMessageTooLarge(err error) bool {
+	if err == nil || status.Code(err) != codes.ResourceExhausted {
+		return false
+	}
+
+	return strings.Contains(err.Error(), "received message larger than max")
 }

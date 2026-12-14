@@ -479,14 +479,17 @@ template CCIPSender
                 instanceId = instanceId
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
-            iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with
-                destinationChainSelector = arg.destinationChainSelector
-                message = arg.message
-                routerCid = arg.routerCid
-                tokenPoolCid = arg.tokenPoolCid
-                context = arg.context
+            iccipSender_getRequiredCCVsImpl self arg = do
+                assertMsg "sender: getRequiredCCVs can only be called by the owner" (arg.caller == owner)
+                exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with
+                    destinationChainSelector = arg.destinationChainSelector
+                    message = arg.message
+                    routerCid = arg.routerCid
+                    tokenPoolCid = arg.tokenPoolCid
+                    context = arg.context
 
             iccipSender_getFeeImpl self arg = do
+                assertMsg "sender: getFee can only be called by the owner" (arg.caller == owner)
                 exercise (fromInterfaceContractId @CCIPSender self) GetFee2 with
                     destinationChainSelector = arg.destinationChainSelector
                     message = arg.message
@@ -496,16 +499,15 @@ template CCIPSender
                     executorInput = fmap toLocalExecutorInput arg.executorInput
                     context = arg.context
 
-            -- Intentionally not checking the caller to be the owner here.
-            -- This theoretically allows any party to send on this contract, provided they have visibility over
-            -- the necessary contracts.
-            -- See documentation of the CCIP.UserV1.Sender.ICCIPSender_Send choice for details.
-            iccipSender_sendImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) Send with
-                destinationChainSelector = arg.destinationChainSelector
-                message = arg.message
-                routerCid = arg.routerCid
-                feeTokenInput = toLocalFeeTokenInput arg.feeTokenInput
-                ccvSendInputs = map toLocalCCVSendInput arg.ccvSendInputs
-                tokenTransferInput = fmap toLocalTokenTransferInput arg.tokenTransferInput
-                executorInput = fmap toLocalExecutorInput arg.executorInput
-                context = arg.context
+
+            iccipSender_sendImpl self arg = do
+                assertMsg "sender: send can only be called by the owner" (arg.caller == owner)
+                exercise (fromInterfaceContractId @CCIPSender self) Send with
+                    destinationChainSelector = arg.destinationChainSelector
+                    message = arg.message
+                    routerCid = arg.routerCid
+                    feeTokenInput = toLocalFeeTokenInput arg.feeTokenInput
+                    ccvSendInputs = map toLocalCCVSendInput arg.ccvSendInputs
+                    tokenTransferInput = fmap toLocalTokenTransferInput arg.tokenTransferInput
+                    executorInput = fmap toLocalExecutorInput arg.executorInput
+                    context = arg.context
