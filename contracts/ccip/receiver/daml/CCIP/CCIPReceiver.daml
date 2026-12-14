@@ -219,17 +219,16 @@ template CCIPReceiver
                 receiverFinalityConfig = receiverFinalityConfig
                 context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
-            iccipReceiver_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @CCIPReceiver self) GetRequiredCCVs with
-                routerCid = arg.routerCid
-                encodedMessage = arg.encodedMessage
-                tokenPoolCid = arg.tokenPoolCid
-                context = arg.context
+            iccipReceiver_getRequiredCCVsImpl self arg = do
+                assertMsg "receiver: getRequiredCCVs can only be called by the owner" (arg.caller == owner)
+                exercise (fromInterfaceContractId @CCIPReceiver self) GetRequiredCCVs with
+                    routerCid = arg.routerCid
+                    encodedMessage = arg.encodedMessage
+                    tokenPoolCid = arg.tokenPoolCid
+                    context = arg.context
 
             iccipReceiver_executeImpl self arg = do
-                -- Intentionally not checking the caller to be the owner here.
-                -- This theoretically allows any party to execute on this contract, provided they have visibility over
-                -- the necessary contracts.
-                -- See documentation of the CCIP.UserV1.Receiver.ICCIPReceiver_Execute choice for details.
+                assertMsg "receiver: execute can only be called by the owner" (arg.caller == owner)
                 receiptCid <- exercise (fromInterfaceContractId @CCIPReceiver self) Execute with
                     routerCid = arg.routerCid
                     encodedMessage = arg.encodedMessage
