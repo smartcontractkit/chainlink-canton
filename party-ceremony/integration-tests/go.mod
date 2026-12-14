@@ -19,7 +19,7 @@ require (
 	github.com/smartcontractkit/chainlink-deployments-framework v0.131.0
 	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.3
 	github.com/smartcontractkit/freeport v0.1.3-0.20250828155247-add56fa28aad
-	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
+	github.com/smartcontractkit/go-daml v0.6.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
 	google.golang.org/grpc v1.85.0
