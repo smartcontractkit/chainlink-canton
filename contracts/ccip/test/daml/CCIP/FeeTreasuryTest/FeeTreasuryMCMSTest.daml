@@ -168,7 +168,6 @@ testFeeTreasury_ExecuteFeeWithdrawal_Completed : Script ()
 testFeeTreasury_ExecuteFeeWithdrawal_Completed = script do
     feeOwner  <- allocateParty "fee_owner"
     recipient <- allocateParty "recipient"
-    anyParty  <- allocateParty "any_party"  -- proves anyone can submit
 
     let instrumentId = InstrumentId feeOwner "FeeToken"
 
@@ -205,15 +204,15 @@ testFeeTreasury_ExecuteFeeWithdrawal_Completed = script do
     let preapprovalContext = ChoiceContext with
             values = TextMap.fromList [(show recipient, AV_ContractId (coerceContractId preapprovalCid))]
 
-    -- anyParty submits with disclosed auth — proving open access (any party can trigger)
+    -- The recipient submits with the disclosed auth; anyone else is refused.
     result <- submit
-        (actAs anyParty
+        (actAs recipient
             <> disclose disclosedAuth
             <> disclose disclosedFactory
             <> disclose disclosedHolding
             <> disclose disclosedPreapproval) do
         exerciseCmd authCid ExecuteFeeWithdrawal with
-            submitter          = anyParty
+            submitter          = recipient
             transferFactoryCid = toInterfaceContractId @TransferFactory factoryCid
             inputHoldingCids   = [toInterfaceContractId holdingCid]
             amount             = 200.0
@@ -226,6 +225,58 @@ testFeeTreasury_ExecuteFeeWithdrawal_Completed = script do
         TransferInstructionResult_Completed receiverHoldings ->
             length receiverHoldings === 1
         _ -> abort "Expected TransferInstructionResult_Completed"
+
+-- ========================================================
+-- |   ExecuteFeeWithdrawal: third-party submitter refused |
+-- ========================================================
+
+testFeeTreasury_ExecuteFeeWithdrawal_RejectsThirdParty : Script ()
+testFeeTreasury_ExecuteFeeWithdrawal_RejectsThirdParty = script do
+    feeOwner  <- allocateParty "fee_owner"
+    recipient <- allocateParty "recipient"
+    outsider  <- allocateParty "outsider"
+
+    let instrumentId = InstrumentId feeOwner "FeeToken"
+
+    holdingCid <- submit (actAs feeOwner) do
+        createCmd TestToken.TestHolding with
+            owner = feeOwner; admin = feeOwner; instrumentId; amount = 100.0
+
+    factoryCid <- submit feeOwner do
+        createCmd TestToken.TestTransferFactory with admin = feeOwner
+
+    treasuryCid <- submit feeOwner do
+        createCmd MCMSFeeTreasury with
+            instanceId = "fee-treasury-third-party-test"
+            feeOwner; mcmsController = feeOwner
+
+    authCid <- authorizeViaEntrypoint feeOwner "fee-treasury-third-party-test" treasuryCid
+        AuthorizeFeeWithdrawalParams with
+            authorizationId = "fee-withdrawal-third-party-test"
+            recipient; instrumentId; maxAmount = 100.0; validitySecs = 3600
+
+    now <- getTime
+    disclosedAuth    <- fromSome <$> queryDisclosure feeOwner authCid
+    disclosedFactory <- fromSome <$> queryDisclosure feeOwner factoryCid
+    disclosedHolding <- fromSome <$> queryDisclosure feeOwner holdingCid
+
+    submitMustFail
+        (actAs outsider
+            <> disclose disclosedAuth
+            <> disclose disclosedFactory
+            <> disclose disclosedHolding) do
+        exerciseCmd authCid ExecuteFeeWithdrawal with
+            submitter          = outsider
+            transferFactoryCid = toInterfaceContractId @TransferFactory factoryCid
+            inputHoldingCids   = [toInterfaceContractId holdingCid]
+            amount             = 50.0
+            extraArgs          = ExtraArgs with
+                context = emptyChoiceContext
+                meta    = emptyMetadata
+            requestedAt = now
+
+    Some _ <- queryContractId feeOwner authCid
+    pure ()
 
 -- ========================================================
 -- |   ExecuteFeeWithdrawal: Pending (no preapproval)      |
