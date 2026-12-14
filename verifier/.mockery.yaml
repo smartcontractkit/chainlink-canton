@@ -1,0 +1,19 @@
+dir: ./internal/mocks
+pkgname: mocks
+template: testify
+formatter: goimports
+formatter-options:
+  goimports:
+    local-prefix: github.com/smartcontractkit/chainlink-canton/verifier
+
+include-auto-generated: true
+
+packages:
+  github.com/digital-asset/dazl-client/v8/go/api/com/daml/ledger/api/v2:
+    interfaces:
+      StateServiceClient:
+        config:
+          filename: "mock_StateServiceClient.go"
+      UpdateServiceClient:
+        config:
+          filename: "mock_UpdateServiceClient.go"
