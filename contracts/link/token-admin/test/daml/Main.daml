@@ -32,6 +32,10 @@ runAll = script do
   testTokenAdminRecoveryWithdrawAfterDeadline
   testTokenAdminRecoveryWithdrawRequiresCcipOwner
   testTokenAdminRecoveryDiscardAfterReject
+  testTokenAdminAllocateCreatesRecovery
+  testTokenAdminAllocationRecoveryWithdrawBeforeDeadline
+  testTokenAdminAllocationRecoveryWithdrawRequiresCcipOwner
+  testTokenAdminAllocationRecoveryDiscard
   testTokenAdminTransferRejectsZeroTimeout
   testTokenAdminTransferRejectsTimeoutAboveCap
   testTokenAdminAllocateRejectsZeroAllocateBefore
