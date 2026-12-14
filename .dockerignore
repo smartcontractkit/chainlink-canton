@@ -11,5 +11,6 @@ contracts/.daml
 contracts/**/.daml
 
 # Local development environments and test data are extremely large and not needed to build
-# cmd/committeeverifier.
+# the committee verifier image.
 ccip/devenv
+verifier/devenv
