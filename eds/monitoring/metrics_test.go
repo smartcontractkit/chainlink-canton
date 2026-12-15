@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/smartcontractkit/chainlink-common/pkg/beholder"
 	"github.com/smartcontractkit/chainlink-common/pkg/metrics"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,13 +30,7 @@ func collectExportedMetrics(t *testing.T, record func(l *EDSMetricLabeler)) map[
 		sdkmetric.WithView(MetricViews()...),
 	)
 
-	previous := beholder.GetClient()
-	client := beholder.NewNoopClient()
-	client.Meter = provider.Meter("test")
-	beholder.SetClient(client)
-	t.Cleanup(func() { beholder.SetClient(previous) })
-
-	edsMetrics, err := InitMetrics()
+	edsMetrics, err := InitMetrics(provider.Meter("test"))
 	require.NoError(t, err)
 	record(NewEDSMetricLabeler(metrics.NewLabeler(), edsMetrics))
 
