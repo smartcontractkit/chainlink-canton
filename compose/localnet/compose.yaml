@@ -5,7 +5,7 @@ volumes:
 
 services:
   postgres:
-    image: "postgres:14"
+    image: "postgres:18"
     container_name: postgres
     volumes:
       - ./docker/postgres:/docker-entrypoint-initdb.d
