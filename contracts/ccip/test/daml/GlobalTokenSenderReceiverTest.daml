@@ -8,7 +8,7 @@ module GlobalTokenSenderReceiverTest where
 import Daml.Script
 
 import DA.Assert
-import DA.Crypto.Text (BytesHex, keccak256)
+import DA.Crypto.Text (BytesHex)
 import DA.Map qualified as Map
 import DA.Optional (fromSome, fromSomeNote)
 import qualified DA.TextMap as TextMap
@@ -593,7 +593,7 @@ testGlobalInterfaceSenderGetRequiredCCVsRejectsMessageOnly = script do
     submitMustFail (actAs s.user <> discloseMany disclosures) do
         exerciseCmd (toInterfaceContractId @CCIP.UserV1.Sender.ICCIPSender s.globalContract)
             CCIP.UserV1.Sender.ICCIPSender_GetRequiredCCVs with
-                senderParty = s.user
+                caller = s.user
                 destinationChainSelector = s.destChainSelector
                 message = message
                 routerCid = s.userRouter
@@ -614,7 +614,7 @@ testGlobalInterfaceReceiverGetRequiredCCVsRejectsMessageOnly = script do
     submitMustFail (actAs s.receiver <> discloseMany disclosures) do
         exerciseCmd (toInterfaceContractId @CCIP.UserV1.Receiver.ICCIPReceiver s.globalContract)
             CCIP.UserV1.Receiver.ICCIPReceiver_GetRequiredCCVs with
-                receiverParty = s.receiver
+                caller = s.receiver
                 routerCid = s.router
                 encodedMessage = CCIP.CodecV2.MessageCodecV1.encodeMessageV1 message
                 tokenPoolCid = Some (coerceContractId s.globalContract) -- unused: guard aborts first
@@ -627,9 +627,9 @@ testGlobalInterfaceViews = script do
     s <- setup "iface-views"
 
     Some senderView <- queryInterfaceContractId s.ccipOwner (toInterfaceContractId @CCIP.UserV1.Sender.ICCIPSender s.globalContract)
-    CCIP.UserV1.Sender.ccipOwner senderView === s.ccipOwner
+    CCIP.UserV1.Sender.owner senderView === s.ccipOwner
 
     Some receiverView <- queryInterfaceContractId s.ccipOwner (toInterfaceContractId @CCIP.UserV1.Receiver.ICCIPReceiver s.globalContract)
-    CCIP.UserV1.Receiver.ccipOwner receiverView === s.ccipOwner
+    CCIP.UserV1.Receiver.owner receiverView === s.ccipOwner
     CCIP.UserV1.Receiver.requiredCCVs receiverView === []
     CCIP.UserV1.Receiver.receiverFinalityConfig receiverView === bakedInReceiverFinalityConfig

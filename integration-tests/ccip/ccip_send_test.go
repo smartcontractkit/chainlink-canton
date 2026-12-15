@@ -547,7 +547,7 @@ func TestCCIPSend(t *testing.T) {
 	ccvRawAddr := chainlinkapi.RawInstanceAddress{Unpack: types.TEXT(committeeVerifierAddress.String())}
 	execMcmsAddr := chainlinkapi.RawInstanceAddress{Unpack: types.TEXT(executorAddress.String())}
 	sendArgs := ccipuser.ICCIPSenderSend{
-		SenderParty:              types.PARTY(partySender),
+		Caller:                   types.PARTY(partySender),
 		Context:                  ccipSendDisclosure.ChoiceContext,
 		RouterCid:                types.CONTRACT_ID(routerCid),
 		DestinationChainSelector: types.NUMERIC(strconv.FormatUint(remoteSelector, 10)),

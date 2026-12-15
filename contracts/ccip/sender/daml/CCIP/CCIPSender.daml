@@ -281,6 +281,7 @@ template CCIPSender
                 pure CCIP.UserV1.Sender.SenderGetFeeResult with
                     feeResult = quote
                     poolQuote = quotedTokenSendFee
+                    context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
         nonconsuming choice GetFee : GetFeeResult
             with
@@ -474,16 +475,21 @@ template CCIPSender
         -- CCIP.ClientV2.GetFeeResult (rounded to Numeric 0).
         interface instance CCIP.UserV1.Sender.ICCIPSender for CCIPSender where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
-                ccipOwner = owner
+                owner = owner
+                instanceId = instanceId
+                context = Splice.Api.Token.MetadataV1.emptyChoiceContext
 
-            iccipSender_getRequiredCCVsImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with
-                destinationChainSelector = arg.destinationChainSelector
-                message = arg.message
-                routerCid = arg.routerCid
-                tokenPoolCid = arg.tokenPoolCid
-                context = arg.context
+            iccipSender_getRequiredCCVsImpl self arg = do
+                assertMsg "sender: getRequiredCCVs can only be called by the owner" (arg.caller == owner)
+                exercise (fromInterfaceContractId @CCIPSender self) GetRequiredCCVs with
+                    destinationChainSelector = arg.destinationChainSelector
+                    message = arg.message
+                    routerCid = arg.routerCid
+                    tokenPoolCid = arg.tokenPoolCid
+                    context = arg.context
 
             iccipSender_getFeeImpl self arg = do
+                assertMsg "sender: getFee can only be called by the owner" (arg.caller == owner)
                 exercise (fromInterfaceContractId @CCIPSender self) GetFee2 with
                     destinationChainSelector = arg.destinationChainSelector
                     message = arg.message
@@ -493,12 +499,15 @@ template CCIPSender
                     executorInput = fmap toLocalExecutorInput arg.executorInput
                     context = arg.context
 
-            iccipSender_sendImpl self arg = exercise (fromInterfaceContractId @CCIPSender self) Send with
-                destinationChainSelector = arg.destinationChainSelector
-                message = arg.message
-                routerCid = arg.routerCid
-                feeTokenInput = toLocalFeeTokenInput arg.feeTokenInput
-                ccvSendInputs = map toLocalCCVSendInput arg.ccvSendInputs
-                tokenTransferInput = fmap toLocalTokenTransferInput arg.tokenTransferInput
-                executorInput = fmap toLocalExecutorInput arg.executorInput
-                context = arg.context
+
+            iccipSender_sendImpl self arg = do
+                assertMsg "sender: send can only be called by the owner" (arg.caller == owner)
+                exercise (fromInterfaceContractId @CCIPSender self) Send with
+                    destinationChainSelector = arg.destinationChainSelector
+                    message = arg.message
+                    routerCid = arg.routerCid
+                    feeTokenInput = toLocalFeeTokenInput arg.feeTokenInput
+                    ccvSendInputs = map toLocalCCVSendInput arg.ccvSendInputs
+                    tokenTransferInput = fmap toLocalTokenTransferInput arg.tokenTransferInput
+                    executorInput = fmap toLocalExecutorInput arg.executorInput
+                    context = arg.context
