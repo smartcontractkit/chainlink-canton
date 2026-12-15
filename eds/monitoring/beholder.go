@@ -28,10 +28,7 @@ func InitBeholderMonitoring(config beholder.Config) (*EDSMetricLabeler, error) {
 		return nil, fmt.Errorf("failed to create beholder client: %w", err)
 	}
 
-	beholder.SetClient(client)
-	beholder.SetGlobalOtelProviders()
-
-	edsMetrics, err := InitMetrics()
+	edsMetrics, err := InitMetrics(client.Meter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize EDS metrics: %w", err)
 	}

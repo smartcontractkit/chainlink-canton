@@ -21,8 +21,8 @@ var Deploy = contract.NewDeploy(contract.DeployParams[globalbindings.GlobalToken
 	TypeAndVersion: deployment.NewTypeAndVersion(ContractType, *Version),
 	Description:    "Deploys a CCIP GlobalTokenSenderReceiver contract on Canton",
 	Validate: func(template globalbindings.GlobalTokenSenderReceiver) error {
-		if template.CcipOwner == "" {
-			return errors.New("ccip owner cannot be empty")
+		if template.Owner == "" {
+			return errors.New("owner cannot be empty")
 		}
 
 		return nil

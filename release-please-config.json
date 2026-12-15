@@ -20,7 +20,7 @@
       "extra-files": [
         {
           "type": "json",
-          "path": "contracts/bindings/damljs/package.json",
+          "path": "bindings/damljs/package.json",
           "jsonpath": "$.version"
         }
       ]

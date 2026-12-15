@@ -27,7 +27,7 @@ var (
 
 const (
 	PackageName = "ccip-sender-v2"
-	PackageID   = "04be04f30f8208bea4a261ff9529306740375806ac8e39f1921e1c14e16a8c03"
+	PackageID   = "af42576b7cd56a42ad946e180cd831f7f03f253567310fc64156db917c2f6d4e"
 	SDKVersion  = "3.4.11"
 )
 
@@ -190,27 +190,6 @@ func (t CCIPSender) GetRequiredCCVsWithPackageID(contractID string, packageID st
 	}
 }
 
-// Archive exercises the Archive choice on this CCIPSender contract via the IICCIPSender interface
-// This method uses the package name in the template ID
-func (t CCIPSender) Archive(contractID string) *model.ExerciseCommand {
-	return &model.ExerciseCommand{
-		TemplateID: fmt.Sprintf("#%s:%s:%s", PackageName, "CCIP.CCIPSender", "CCIPSender"),
-		ContractID: contractID,
-		Choice:     "Archive",
-		Arguments:  map[string]any{},
-	}
-}
-
-// ArchiveWithPackageID exercises the Archive choice using the provided package ID instead of package name
-func (t CCIPSender) ArchiveWithPackageID(contractID string, packageID string) *model.ExerciseCommand {
-	return &model.ExerciseCommand{
-		TemplateID: fmt.Sprintf("#%s:%s:%s", packageID, "CCIP.CCIPSender", "CCIPSender"),
-		ContractID: contractID,
-		Choice:     "Archive",
-		Arguments:  map[string]any{},
-	}
-}
-
 // GetFee exercises the GetFee choice on this CCIPSender contract
 // This method uses the package name in the template ID
 func (t CCIPSender) GetFee(contractID string, args GetFee) *model.ExerciseCommand {
@@ -229,6 +208,27 @@ func (t CCIPSender) GetFeeWithPackageID(contractID string, packageID string, arg
 		ContractID: contractID,
 		Choice:     "GetFee",
 		Arguments:  argsToMap(args),
+	}
+}
+
+// Archive exercises the Archive choice on this CCIPSender contract via the IICCIPSender interface
+// This method uses the package name in the template ID
+func (t CCIPSender) Archive(contractID string) *model.ExerciseCommand {
+	return &model.ExerciseCommand{
+		TemplateID: fmt.Sprintf("#%s:%s:%s", PackageName, "CCIP.CCIPSender", "CCIPSender"),
+		ContractID: contractID,
+		Choice:     "Archive",
+		Arguments:  map[string]any{},
+	}
+}
+
+// ArchiveWithPackageID exercises the Archive choice using the provided package ID instead of package name
+func (t CCIPSender) ArchiveWithPackageID(contractID string, packageID string) *model.ExerciseCommand {
+	return &model.ExerciseCommand{
+		TemplateID: fmt.Sprintf("#%s:%s:%s", packageID, "CCIP.CCIPSender", "CCIPSender"),
+		ContractID: contractID,
+		Choice:     "Archive",
+		Arguments:  map[string]any{},
 	}
 }
 
