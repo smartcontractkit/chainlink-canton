@@ -312,6 +312,7 @@ func encodeDeployPerPartyRouterFactory(args factorybindings.DeployPerPartyRouter
 func encodeDeployGlobalTokenSenderReceiver(args factorybindings.DeployGlobalTokenSenderReceiver) (*bind.EncodedChoice, error) {
 	return factoryEncoder.DeployGlobalTokenSenderReceiverParams(factorybindings.DeployGlobalTokenSenderReceiverParams{
 		InstanceId:             args.Contract.InstanceId,
+		Observers:              args.Contract.Observers,
 		RequiredCCVs:           args.Contract.RequiredCCVs,
 		OptionalCCVs:           args.Contract.OptionalCCVs,
 		OptionalThreshold:      args.Contract.OptionalThreshold,

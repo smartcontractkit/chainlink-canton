@@ -110,6 +110,7 @@ encodeDeployPerPartyRouterFactoryParams params =
 encodeDeployGlobalTokenSenderReceiverParams : CCIP.FactoryV2.DeployGlobalTokenSenderReceiverParams -> BytesHex
 encodeDeployGlobalTokenSenderReceiverParams params =
   encodeText params.instanceId
+  <> encodePartyList params.observers
   <> CCIP.CodecV2.encodeRawInstanceAddressList params.requiredCCVs
   <> CCIP.CodecV2.encodeRawInstanceAddressList params.optionalCCVs
   <> fromSome (encodeInt64 params.optionalThreshold)
@@ -430,8 +431,11 @@ testDecodeDeployPerPartyRouterFactoryParams = script do
 
 testDecodeDeployGlobalTokenSenderReceiverParams : Script ()
 testDecodeDeployGlobalTokenSenderReceiverParams = script do
+  observer1 <- allocateParty "observer1"
+  observer2 <- allocateParty "observer2"
   let params = CCIP.FactoryV2.DeployGlobalTokenSenderReceiverParams with
         instanceId = "global-sr-1"
+        observers = [observer1, observer2]
         requiredCCVs = [Chainlink.InstanceAddress.RawInstanceAddress "ccv1@owner"]
         optionalCCVs = [Chainlink.InstanceAddress.RawInstanceAddress "ccv2@owner"]
         optionalThreshold = 1
@@ -442,6 +446,7 @@ testDecodeDeployGlobalTokenSenderReceiverParams = script do
     None -> abort "Failed to decode DeployGlobalTokenSenderReceiverParams"
     Some decoded -> do
       decoded.instanceId === params.instanceId
+      decoded.observers === params.observers
       decoded.requiredCCVs === params.requiredCCVs
       decoded.optionalCCVs === params.optionalCCVs
       decoded.optionalThreshold === params.optionalThreshold

@@ -33,9 +33,6 @@ data ReceiverCCVInput = ReceiverCCVInput
 
 -- | Token transfer input, provided only when the message includes a
 -- token transfer. Mirrors how TokenReceiveTicket is Optional on the OffRamp.
---
--- Named ...Receiver... to disambiguate from the sender-side
--- CCIP.UserV1.Sender.TokenTransferInput in generated (module-flat) Go bindings.
 data ReceiverTokenTransferInput = ReceiverTokenTransferInput
     with
         tokenPoolCid : ContractId CCIP.InterfacesV2.TokenPool.ITokenPool
@@ -59,12 +56,15 @@ data ReceiverExecuteResult = ReceiverExecuteResult
 
 data ICCIPReceiverView = ICCIPReceiverView
     with
-        -- The party that operates and endorses the receiver contract.
-        ccipOwner : Party
+        -- The combination of owner & instanceId form the receiver's RawInstanceAddress and can be
+        -- used to address the receiver contract; should be globally unique.
+        owner : Party
+        instanceId : Text
         -- Receiver-side CCV policy. Inert for token-only transfers, where the
         -- token pool decides CCV and finality requirements.
         requiredCCVs : [Chainlink.InstanceAddress.RawInstanceAddress]
         receiverFinalityConfig : CCIP.CodecV2.FinalityConfig.FinalityConfig
+        context : Splice.Api.Token.MetadataV1.ChoiceContext
 
 interface ICCIPReceiver where
     viewtype ICCIPReceiverView
@@ -76,21 +76,29 @@ interface ICCIPReceiver where
     nonconsuming choice ICCIPReceiver_GetRequiredCCVs
         : [Chainlink.InstanceAddress.RawInstanceAddress]
         with
-            receiverParty : Party
+            caller : Party
             routerCid : ContractId CCIP.ClientV2.PerPartyRouter
             encodedMessage : BytesHex
             tokenPoolCid : Optional (ContractId CCIP.InterfacesV2.TokenPool.ITokenPool)
             context : Splice.Api.Token.MetadataV1.ChoiceContext
-        controller receiverParty
+        controller caller
         do iccipReceiver_getRequiredCCVsImpl this self arg
 
     -- | Execute an inbound message end-to-end.
     nonconsuming choice ICCIPReceiver_Execute : ReceiverExecuteResult
         with
-            -- Who the message is addressed to; the OffRamp asserts
-            -- message.receiver == encodePartyAddress(receiverParty), so the
-            -- caller cannot redirect execution to a party of their choosing.
-            receiverParty : Party
+            -- The caller of the choice; it is up to the implementation to decide whether
+            -- this is the party that's forwarded to the OffRamp (and thereby checked to
+            -- be the message.receiver).
+            -- Implementations may also choose to ignore this and use their own signatory.
+            -- This allows implementations to support third-parties to execute messages
+            -- on them:
+            -- For example, PartyA may deploy a ICCIPReceiver implementation and allow PartyB
+            -- to execute messages that are targeted to message.receiver==PartyA. The
+            -- implementation can then choose to ignore the caller and use PartyA as the
+            -- signatory for the OffRamp, provided the executing party does have visibility
+            -- over the receiver and PerPartyRouter contracts (e.g. using Explicit Disclosures).
+            caller : Party
             routerCid : ContractId CCIP.ClientV2.PerPartyRouter
             encodedMessage : BytesHex
             -- None for message-only, Some for token transfers.
@@ -98,5 +106,5 @@ interface ICCIPReceiver where
             -- One entry per CCV that should verify this message.
             ccvInputs : [ReceiverCCVInput]
             context : Splice.Api.Token.MetadataV1.ChoiceContext
-        controller receiverParty
+        controller caller
         do iccipReceiver_executeImpl this self arg
