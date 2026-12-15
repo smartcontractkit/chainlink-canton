@@ -32,11 +32,11 @@ type EDSMetrics struct {
 	daRequestDurations metric.Float64Histogram
 }
 
-func InitMetrics() (*EDSMetrics, error) {
+func InitMetrics(meter metric.Meter) (*EDSMetrics, error) {
 	m := &EDSMetrics{}
 	var err error
 
-	m.activeRequestsUpDownCounter, err = beholder.GetMeter().Int64UpDownCounter(
+	m.activeRequestsUpDownCounter, err = meter.Int64UpDownCounter(
 		"eds_active_requests",
 		metric.WithDescription("Total number of active requests"),
 	)
@@ -44,7 +44,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_active_requests: %w", err)
 	}
 
-	m.requestDurationSeconds, err = beholder.GetMeter().Float64Histogram(
+	m.requestDurationSeconds, err = meter.Float64Histogram(
 		"eds_request_duration_seconds",
 		metric.WithDescription("Duration of HTTP requests"),
 		metric.WithUnit("seconds"),
@@ -53,7 +53,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_request_duration_seconds: %w", err)
 	}
 
-	m.storeSubscriptionUptime, err = beholder.GetMeter().Int64Counter(
+	m.storeSubscriptionUptime, err = meter.Int64Counter(
 		"eds_store_ledger_api_subscription_uptime",
 		metric.WithDescription("Counter increasing while EDS is successfully subscribed to Ledger API updates"),
 	)
@@ -61,7 +61,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_store_ledger_api_subscription_uptime: %w", err)
 	}
 
-	m.storeUpdatesCounter, err = beholder.GetMeter().Int64Counter(
+	m.storeUpdatesCounter, err = meter.Int64Counter(
 		"eds_store_updates_total",
 		metric.WithDescription("Total number of CreateEvent updates processed by EDS"),
 	)
@@ -69,7 +69,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_store_updates_total: %w", err)
 	}
 
-	m.storeReconnectsCounter, err = beholder.GetMeter().Int64Counter(
+	m.storeReconnectsCounter, err = meter.Int64Counter(
 		"eds_store_reconnects_total",
 		metric.WithDescription("Total number of update stream reconnects, including failed subscription attempts"),
 	)
@@ -77,7 +77,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_store_reconnects_total: %w", err)
 	}
 
-	m.storeLedgerEndGauge, err = beholder.GetMeter().Int64Gauge(
+	m.storeLedgerEndGauge, err = meter.Int64Gauge(
 		"eds_store_ledger_end",
 		metric.WithDescription("The current ledger end that the EDS has processed - should not be used for liveness checks as it will only increase if there are contract updates to be processed."),
 	)
@@ -85,7 +85,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_store_ledger_end: %w", err)
 	}
 
-	m.daRequestsCounter, err = beholder.GetMeter().Int64Counter(
+	m.daRequestsCounter, err = meter.Int64Counter(
 		"eds_da_requests_total",
 		metric.WithDescription("Total number of outgoing requests to DA endpoints, by operation and result (success/failure)"),
 	)
@@ -93,7 +93,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_da_requests_total: %w", err)
 	}
 
-	m.daUpGauge, err = beholder.GetMeter().Int64Gauge(
+	m.daUpGauge, err = meter.Int64Gauge(
 		"eds_da_up",
 		metric.WithDescription("Result of the latest request to a DA endpoint: 1 if it succeeded, 0 if it failed. Only updated when EDS makes a request, so it carries no information while there is no traffic."),
 	)
@@ -101,7 +101,7 @@ func InitMetrics() (*EDSMetrics, error) {
 		return nil, fmt.Errorf("failed to create eds_da_up: %w", err)
 	}
 
-	m.daRequestDurations, err = beholder.GetMeter().Float64Histogram(
+	m.daRequestDurations, err = meter.Float64Histogram(
 		"eds_da_request_duration_seconds",
 		metric.WithDescription("Duration of outgoing requests to DA endpoints"),
 		metric.WithUnit("seconds"),
