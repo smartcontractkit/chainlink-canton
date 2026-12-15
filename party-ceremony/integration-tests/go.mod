@@ -17,7 +17,7 @@ require (
 	github.com/smartcontractkit/chainlink-canton/contracts/v2 v2.1.0
 	github.com/smartcontractkit/chainlink-canton/party-ceremony v0.0.0-00010101000000-000000000000
 	github.com/smartcontractkit/chainlink-deployments-framework v0.131.0
-	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.3
+	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.5-0.20261215104748-6015492f3437
 	github.com/smartcontractkit/freeport v0.1.3-0.20250828155247-add56fa28aad
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
 	github.com/stretchr/testify v1.12.1
