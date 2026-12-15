@@ -28,6 +28,10 @@
     "eds": {
       "release-type": "go",
       "package-name": "eds"
+    },
+    "verifier": {
+      "release-type": "go",
+      "package-name": "verifier"
     }
   },
   "plugins": [

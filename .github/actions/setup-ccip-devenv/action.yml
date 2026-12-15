@@ -126,6 +126,11 @@ runs:
       working-directory: ${{ inputs.canton-path }}
       run: go mod download
 
+    - name: Download devenv module dependencies
+      shell: bash
+      working-directory: ${{ inputs.canton-path }}/verifier/devenv
+      run: go mod download
+
     - name: Build CCIP Docker images
       shell: bash
       working-directory: ${{ inputs.ccv-path }}/build/devenv
@@ -145,7 +150,7 @@ runs:
 
     - name: Spin up CCIP environment
       shell: bash
-      working-directory: ${{ inputs.canton-path }}/ccip/devenv
+      working-directory: ${{ inputs.canton-path }}/verifier/devenv
       env:
         JD_IMAGE: ${{ inputs.jd-image }}
       run: go run cmd/ccv/main.go up ${{ inputs.env-config }}
