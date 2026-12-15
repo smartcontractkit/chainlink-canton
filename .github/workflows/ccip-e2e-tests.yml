@@ -29,35 +29,35 @@ jobs:
           jd-image: ${{ secrets.JD_IMAGE }}
 
       - name: Run CCIP TestEVM2Canton_Basic test
-        working-directory: chainlink-canton/ccip/devenv/tests/e2e
+        working-directory: chainlink-canton/verifier/devenv/tests/e2e
         run: |
           go test -timeout 5m -v -count 1 -run '^TestEVM2Canton_Basic$/^message_transfer$'
         continue-on-error: true
         id: test_run_evm2canton_basic
 
       - name: Run CCIP TestCanton2EVM_Basic test
-        working-directory: chainlink-canton/ccip/devenv/tests/e2e
+        working-directory: chainlink-canton/verifier/devenv/tests/e2e
         run: |
           go test -timeout 8m -v -count 1 -run 'TestCanton2EVM_Basic/EOA_receiver_and_default_committee_verifier$'
         continue-on-error: true
         id: test_run_canton2evm_basic
 
       - name: Run CCIP TestIntegration_SourceReader_CurseDetection test
-        working-directory: chainlink-canton/ccip/devenv/tests/integration
+        working-directory: chainlink-canton/verifier/devenv/tests/integration
         run: |
           go test -timeout 5m -v -count 1 -run TestIntegration_SourceReader_CurseDetection
         continue-on-error: true
         id: test_run_sourcereader_curse_detection
 
       - name: Run CCIP EVM2Canton token transfer
-        working-directory: chainlink-canton/ccip/devenv/tests/e2e
+        working-directory: chainlink-canton/verifier/devenv/tests/e2e
         run: |
           go test -timeout 8m -v -count 1 -run 'TestEVM2Canton_Basic/token_transfer'
         continue-on-error: true
         id: test_run_evm2canton_token_transfer
 
       - name: Run CCIP Canton2EVM token transfer
-        working-directory: chainlink-canton/ccip/devenv/tests/e2e
+        working-directory: chainlink-canton/verifier/devenv/tests/e2e
         run: |
           go test -timeout 8m -v -count 1 -run 'TestCanton2EVM_Basic/EOA_receiver_and_default_committee_verifier_token_transfer$'
         continue-on-error: true

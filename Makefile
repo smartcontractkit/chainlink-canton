@@ -58,7 +58,7 @@ test-daml-contracts:
 
 # GolangCI-Lint targets
 
-.PHONY: golangci-lint-main golangci-lint-authentication golangci-lint-contracts golangci-lint-eds golangci-lint-integration-tests golangci-lint-party-ceremony golangci-lint-party-ceremony-integration-tests golangci-lint-registry-kit
+.PHONY: golangci-lint-main golangci-lint-authentication golangci-lint-contracts golangci-lint-eds golangci-lint-verifier golangci-lint-verifier-devenv golangci-lint-integration-tests golangci-lint-party-ceremony golangci-lint-party-ceremony-integration-tests golangci-lint-registry-kit
 golangci-lint-main: ## Run golangci-lint on the main module.
 	golangci-lint run
 golanci-lint-authentication:
@@ -67,6 +67,10 @@ golangci-lint-contracts:
 	cd contracts && golangci-lint run
 golanci-lint-eds:
 	cd eds && golangci-lint run
+golangci-lint-verifier: ## Run golangci-lint on the verifier module.
+	cd verifier && golangci-lint run
+golangci-lint-verifier-devenv: ## Run golangci-lint on the verifier/devenv module.
+	cd verifier/devenv && golangci-lint run
 golangci-lint-integration-tests: ## Run golangci-lint on the integration-tests module.
 	cd integration-tests && golangci-lint run
 golangci-lint-party-ceremony: ## Run golangci-lint on the party-ceremony module.
@@ -77,9 +81,9 @@ golangci-lint-registry-kit: ## Run golangci-lint on the registry-kit module.
 	cd registry-kit && golangci-lint run
 
 .PHONY: golangci-lint-all
-golangci-lint-all: golangci-lint-main golangci-lint-authentication golangci-lint-contracts golangci-lint-eds golangci-lint-integration-tests golangci-lint-party-ceremony golangci-lint-party-ceremony-integration-tests golangci-lint-registry-kit ## Run golangci-lint on all modules.
+golangci-lint-all: golangci-lint-main golangci-lint-authentication golangci-lint-contracts golangci-lint-eds golangci-lint-verifier golangci-lint-verifier-devenv golangci-lint-integration-tests golangci-lint-party-ceremony golangci-lint-party-ceremony-integration-tests golangci-lint-registry-kit ## Run golangci-lint on all modules.
 
-.PHONY: golangci-lint-fix-main golangci-lint-fix-authentication golangci-lint-fix-eds golangci-lint-fix-integration-tests golangci-lint-fix-party-ceremony golangci-lint-fix-party-ceremony-integration-tests golangci-lint-fix-registry-kit
+.PHONY: golangci-lint-fix-main golangci-lint-fix-authentication golangci-lint-fix-eds golangci-lint-fix-verifier golangci-lint-fix-verifier-devenv golangci-lint-fix-integration-tests golangci-lint-fix-party-ceremony golangci-lint-fix-party-ceremony-integration-tests golangci-lint-fix-registry-kit
 golangci-lint-fix-main: ## Run golangci-lint --fix on the main module.
 	golangci-lint run --fix
 golangci-lint-fix-authentication:
@@ -88,6 +92,10 @@ golangci-lint-fix-contracts:
 	cd contracts && golangci-lint run --fix
 golangci-lint-fix-eds:
 	cd eds && golangci-lint run --fix
+golangci-lint-fix-verifier:
+	cd verifier && golangci-lint run --fix
+golangci-lint-fix-verifier-devenv:
+	cd verifier/devenv && golangci-lint run --fix
 golangci-lint-fix-integration-tests: ## Run golangci-lint --fix on the integration-tests module.
 	cd integration-tests && golangci-lint run --fix
 golangci-lint-fix-party-ceremony: ## Run golangci-lint --fix on the party-ceremony module.
@@ -98,7 +106,7 @@ golangci-lint-fix-registry-kit: ## Run golangci-lint --fix on the registry-kit m
 	cd registry-kit && golangci-lint run --fix
 
 .PHONY: golangci-lint-fix-all
-golangci-lint-fix-all: golangci-lint-fix-main golangci-lint-fix-authentication golangci-lint-fix-contracts golangci-lint-fix-eds golangci-lint-fix-integration-tests golangci-lint-fix-party-ceremony golangci-lint-fix-party-ceremony-integration-tests golangci-lint-fix-registry-kit ## Run golangci-lint --fix on all modules.
+golangci-lint-fix-all: golangci-lint-fix-main golangci-lint-fix-authentication golangci-lint-fix-contracts golangci-lint-fix-eds golangci-lint-fix-verifier golangci-lint-fix-verifier-devenv golangci-lint-fix-integration-tests golangci-lint-fix-party-ceremony golangci-lint-fix-party-ceremony-integration-tests golangci-lint-fix-registry-kit ## Run golangci-lint --fix on all modules.
 
 ## Run all fix targets.
 ## Compiles contracts, generates bindings, runs all go generates, runs go mod tidy, and runs golangci-lint --fix on all modules.
@@ -107,7 +115,7 @@ fix-all: contracts go-generate gomodtidy golangci-lint-fix-all
 
 .PHONY: build-committeeverifier
 build-committeeverifier:
-	docker build -t committeeverifier-canton:latest -f ccip/committee_verifier.Dockerfile .
+	docker build -t committeeverifier-canton:latest -f verifier/verifier.Dockerfile .
 
 .PHONY: build-eds
 build-eds:
@@ -120,56 +128,56 @@ build-ccv-images:
 
 .PHONY: start-devenv
 start-devenv: build-ccv-images build-committeeverifier build-eds
-	cd ccip/devenv && go run cmd/ccv/main.go down && go run cmd/ccv/main.go up env-canton-evm.toml
+	cd verifier/devenv && go run cmd/ccv/main.go down && go run cmd/ccv/main.go up env-canton-evm.toml
 
 .PHONY: run-e2e-tests
 run-e2e-tests:
-	cd ccip/devenv/tests/e2e && go test -timeout 5m -v -count 1 -run TestEVM2Canton_Basic && go test -timeout 5m -v -count 1 -run 'TestCanton2EVM_(Basic|SendValidation)'
+	cd verifier/devenv/tests/e2e && go test -timeout 5m -v -count 1 -run TestEVM2Canton_Basic && go test -timeout 5m -v -count 1 -run 'TestCanton2EVM_(Basic|SendValidation)'
 
 .PHONY: run-canton2evm-load
 run-canton2evm-load: ## Canton→EVM WASP load (requires running devenv + env-canton-evm-out.toml).
-	cd ccip/devenv/tests/load && go test -timeout 15m -v -count 1 -run '^TestCanton2EVM_Load$$'
+	cd verifier/devenv/tests/load && go test -timeout 15m -v -count 1 -run '^TestCanton2EVM_Load$$'
 
 .PHONY: run-evm2canton-load
 run-evm2canton-load: ## EVM→Canton WASP load (requires running devenv + env-canton-evm-out.toml).
-	cd ccip/devenv/tests/load && go test -timeout 15m -v -count 1 -run '^TestEVM2Canton_Load$$'
+	cd verifier/devenv/tests/load && go test -timeout 15m -v -count 1 -run '^TestEVM2Canton_Load$$'
 
 .PHONY: run-evm2canton-load-prod
 run-evm2canton-load-prod: ## EVM→Canton WASP load on prod-testnet (Canton TestNet + Sepolia; set CANTON_* and PRIVATE_KEY).
-	cd ccip/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 45m -v -count 1 -ccip-env=prod-testnet -run '^TestEVM2Canton_Load$$'
+	cd verifier/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 45m -v -count 1 -ccip-env=prod-testnet -run '^TestEVM2Canton_Load$$'
 
 .PHONY: run-canton2evm-load-prod
 run-canton2evm-load-prod: ## Canton→EVM WASP load on prod-testnet (send-only; set CANTON_* and PRIVATE_KEY).
-	cd ccip/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml CANTON_LOAD_SKIP_EXEC_CONFIRM=true go test -tags=prodledger -timeout 30m -v -count=1 \
+	cd verifier/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml CANTON_LOAD_SKIP_EXEC_CONFIRM=true go test -tags=prodledger -timeout 30m -v -count=1 \
 	  -ccip-env=prod-testnet -run '^TestCanton2EVM_Load$$'
 
 .PHONY: run-canton2evm-token-load
 run-canton2evm-token-load: ## Canton→EVM token WASP load (requires running devenv + env-canton-evm-out.toml).
-	cd ccip/devenv/tests/load && go test -timeout 20m -v -count 1 -run '^TestCanton2EVM_TokenLoad$$'
+	cd verifier/devenv/tests/load && go test -timeout 20m -v -count 1 -run '^TestCanton2EVM_TokenLoad$$'
 
 .PHONY: run-evm2canton-token-load
 run-evm2canton-token-load: ## EVM→Canton token WASP load (requires running devenv + env-canton-evm-out.toml).
-	cd ccip/devenv/tests/load && go test -timeout 20m -v -count 1 -run '^TestEVM2Canton_TokenLoad$$'
+	cd verifier/devenv/tests/load && go test -timeout 20m -v -count 1 -run '^TestEVM2Canton_TokenLoad$$'
 
 .PHONY: run-canton2evm-token-load-prod
 run-canton2evm-token-load-prod: ## Canton→EVM token WASP load on prod-testnet (set CANTON_* and PRIVATE_KEY).
-	cd ccip/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 30m -v -count=1 \
+	cd verifier/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 30m -v -count=1 \
 	  -ccip-env=prod-testnet -run '^TestCanton2EVM_TokenLoad$$'
 
 .PHONY: run-evm2canton-token-load-prod
 run-evm2canton-token-load-prod: ## EVM→Canton token WASP load on prod-testnet (set CANTON_* and PRIVATE_KEY).
-	cd ccip/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 45m -v -count=1 \
+	cd verifier/devenv/tests/load && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 45m -v -count=1 \
 	  -ccip-env=prod-testnet -run '^TestEVM2Canton_TokenLoad$$'
 
 .PHONY: run-evm2canton-token-e2e-prod
 run-evm2canton-token-e2e-prod: ## EVM→Canton token e2e on prod-testnet.
-	cd ccip/devenv/tests/e2e && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 15m -v -count=1 \
+	cd verifier/devenv/tests/e2e && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 15m -v -count=1 \
 	  -ccip-env=prod-testnet \
 	  -run '^TestEVM2Canton_Basic$/^token_transfer$$'
 
 .PHONY: run-canton2evm-token-e2e-prod
 run-canton2evm-token-e2e-prod: ## Canton→EVM token e2e on prod-testnet.
-	cd ccip/devenv/tests/e2e && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 15m -v -count=1 \
+	cd verifier/devenv/tests/e2e && CCIP_CONFIG_FILE=env-prod-testnet.ci.toml go test -tags=prodledger -timeout 15m -v -count=1 \
 	  -ccip-env=prod-testnet \
 	  -run '^TestCanton2EVM_Basic$/^EOA receiver and default committee verifier token transfer$$'
 
@@ -179,6 +187,7 @@ build-run-e2e-tests: start-devenv run-e2e-tests
 .PHONY: mocks
 mocks:
 	go run github.com/vektra/mockery/v3@v3.9.0
+	cd verifier && go run github.com/vektra/mockery/v3@v3.9.0
 
 .PHONY: git-generated-merge-config
 git-generated-merge-config:
