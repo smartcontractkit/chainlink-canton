@@ -2,7 +2,12 @@ package client
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"fmt"
 
@@ -17,19 +22,23 @@ import (
 
 // VaultSigner implements [TransactionSigner] by exporting a signing key from
 // Canton's VaultService and using it to sign externally via the Go standard
-// library Ed25519 implementation.
+// library.
 //
 // In Canton, DAML transactions that go through InteractiveSubmissionService are
 // authorised by the signatories' namespace keys (the same keys used during the
 // decentralized-party onboarding ceremony). Each participant signs with their
 // own individual namespace signing key.
 //
+// Both Ed25519 (Canton <3.8 default) and ECDSA P-256/P-384 (the Canton >=3.8
+// default) keys are supported.
+//
 // Usage:
 //
 //	fingerprint, err := FindNamespaceKeyFingerprint(ctx, vaultClient)
 //	signer, err := NewVaultSigner(ctx, vaultClient, fingerprint)
 type VaultSigner struct {
-	privateKey  ed25519.PrivateKey // 64-byte Ed25519 private key
+	ed25519Key  ed25519.PrivateKey // set for Ed25519 keys
+	ecdsaKey    *ecdsa.PrivateKey  // set for ECDSA keys (P-256/P-384)
 	fingerprint string             // Canton key fingerprint ("1220" + hex(sha256(pubKey)))
 }
 
@@ -70,39 +79,77 @@ func NewVaultSigner(ctx context.Context, vault cryptoadminv30.VaultServiceClient
 
 	seed := skp.GetPrivateKey().GetPrivateKey()
 
-	// Canton may export the private key as a raw 32-byte seed or as a
-	// PKCS8 DER-encoded key (48 bytes for Ed25519). Handle both.
+	// Canton exports the private key either as a raw 32-byte Ed25519 seed
+	// (format RAW) or as a PKCS8 DER-encoded key (format DER_PKCS8), e.g. the
+	// 48-byte Ed25519 and 194-byte ECDSA P-384 encodings. Handle both.
 	var privKey ed25519.PrivateKey
+	var ecdsaKey *ecdsa.PrivateKey
 	switch len(seed) {
 	case ed25519.SeedSize:
 		// Raw 32-byte seed — expand directly.
 		privKey = ed25519.NewKeyFromSeed(seed)
-	case 48:
-		// PKCS8 DER-encoded Ed25519 private key.
+	default:
 		parsed, err := x509.ParsePKCS8PrivateKey(seed)
 		if err != nil {
 			return nil, fmt.Errorf("parsing PKCS8 private key for %q: %w", fingerprint, err)
 		}
-		var ok bool
-		privKey, ok = parsed.(ed25519.PrivateKey)
-		if !ok {
-			return nil, fmt.Errorf("PKCS8 key for %q is not Ed25519", fingerprint)
+		switch key := parsed.(type) {
+		case ed25519.PrivateKey:
+			privKey = key
+		case *ecdsa.PrivateKey:
+			if key.Curve != elliptic.P256() && key.Curve != elliptic.P384() {
+				return nil, fmt.Errorf("unsupported ECDSA curve %s for %q", key.Curve.Params().Name, fingerprint)
+			}
+			ecdsaKey = key
+		default:
+			return nil, fmt.Errorf("unsupported exported key type %T for %q", parsed, fingerprint)
 		}
-	default:
-		return nil, fmt.Errorf("unexpected Ed25519 seed length for %q: got %d bytes, want %d",
-			fingerprint, len(seed), ed25519.SeedSize)
 	}
 
 	return &VaultSigner{
-		privateKey:  privKey,
+		ed25519Key:  privKey,
+		ecdsaKey:    ecdsaKey,
 		fingerprint: fingerprint,
 	}, nil
 }
 
-// Sign signs hash using the exported Ed25519 key and returns a Ledger API
-// Signature proto with format RAW and algorithm ED25519.
+// Sign signs hash using the exported key and returns a Ledger API Signature
+// proto.
+//
+//   - Ed25519: signs the payload directly (format RAW).
+//   - ECDSA: signs the SHA-256/SHA-384 digest of the payload, matching the JCA
+//     "SHA256/384withECDSA" convention Canton uses for sign and verify, and
+//     returns the ASN.1 DER-encoded signature (format DER).
 func (s *VaultSigner) Sign(_ context.Context, hash []byte) (*v2crypto.Signature, error) {
-	sig := ed25519.Sign(s.privateKey, hash)
+	if s.ecdsaKey != nil {
+		var digest []byte
+		var algo v2crypto.SigningAlgorithmSpec
+		switch s.ecdsaKey.Curve {
+		case elliptic.P256():
+			d := sha256.Sum256(hash)
+			digest, algo = d[:], v2crypto.SigningAlgorithmSpec_SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_256
+		case elliptic.P384():
+			d := sha512.Sum384(hash)
+			digest, algo = d[:], v2crypto.SigningAlgorithmSpec_SIGNING_ALGORITHM_SPEC_EC_DSA_SHA_384
+		default:
+			return nil, fmt.Errorf("unsupported ECDSA curve for %q", s.fingerprint)
+		}
+
+		sig, err := ecdsa.SignASN1(rand.Reader, s.ecdsaKey, digest)
+		if err != nil {
+			return nil, fmt.Errorf("signing with ECDSA key %q: %w", s.fingerprint, err)
+		}
+
+		return &v2crypto.Signature{
+			Format:               v2crypto.SignatureFormat_SIGNATURE_FORMAT_DER,
+			Signature:            sig,
+			SignedBy:             s.fingerprint,
+			SigningAlgorithmSpec: algo,
+		}, nil
+	}
+
+	sig := ed25519.Sign(s.ed25519Key, hash)
+
 	return &v2crypto.Signature{
 		Format:               v2crypto.SignatureFormat_SIGNATURE_FORMAT_RAW,
 		Signature:            sig,
