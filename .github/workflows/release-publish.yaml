@@ -41,6 +41,34 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID_SDLC }}
       AWS_ROLE_PUBLISH_ARN: ${{ secrets.CANTON_IAM_ROLE_SDLC_EDS }}
 
+  publish-verifier:
+    name: Build, sign & publish public chainlink-canton-committee-verifier image
+    # Only publish the verifier image for verifier/ release tags
+    if: startsWith(github.ref_name, 'verifier/')
+    permissions:
+      contents: read
+      id-token: write
+    uses: smartcontractkit/.github/.github/workflows/reusable-docker-build-publish.yml@f4ff50d0f4713ed7b247dbd8a58316484907f958 # 2026-01-13
+    with:
+      aws-ecr-name: chainlink-canton-committee-verifier
+      aws-region-ecr: us-east-1
+      build-arm64-image: 'true'
+      dockerfile: verifier/verifier.Dockerfile
+      docker-build-context: .
+      docker-build-args: ''
+      docker-manifest-sign: 'true'
+      docker-registry-url-override: public.ecr.aws/chainlink
+      # Strip the module prefix so verifier/v1.0.0 produces the image tag v1.0.0
+      docker-image-tag-strip-prefix: 'verifier/'
+      git-sha: ${{ github.sha }}
+      github-event-name: ${{ github.event_name }}
+      github-ref-name: ${{ github.ref_name }}
+      github-ref-type: ${{ github.ref_type }}
+      github-workflow-repository: ${{ github.repository }}
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID_SDLC }}
+      AWS_ROLE_PUBLISH_ARN: ${{ secrets.CANTON_IAM_ROLE_SDLC_COMMITTEE_VERIFIER }}
+
   publish-npm-bindings:
     name: Publish @chainlink/canton-contracts to npm
     # Publishes the generated TypeScript bindings on contracts/ release tags

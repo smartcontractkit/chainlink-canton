@@ -26,7 +26,7 @@ inputs:
     required: false
     default: "30m"
   config_file:
-    description: "CCIP_CONFIG_FILE basename under ccip/devenv (prod-testnet only)"
+    description: "CCIP_CONFIG_FILE basename under verifier/devenv (prod-testnet only)"
     required: false
     default: env-prod-testnet.ci.toml
   canton_path:
@@ -130,7 +130,7 @@ runs:
     - name: Run load tests (devenv)
       if: inputs.ccip_env == 'devenv'
       shell: bash
-      working-directory: ${{ inputs.canton_path }}/ccip/devenv/tests/load
+      working-directory: ${{ inputs.canton_path }}/verifier/devenv/tests/load
       env:
         CANTON_LOAD_MESSAGE_RATE: ${{ inputs.message_rate }}
         CANTON_LOAD_DURATION: ${{ inputs.load_duration }}
@@ -148,7 +148,7 @@ runs:
     - name: Run load tests (prod-testnet)
       if: inputs.ccip_env == 'prod-testnet'
       shell: bash
-      working-directory: ${{ inputs.canton_path }}/ccip/devenv/tests/load
+      working-directory: ${{ inputs.canton_path }}/verifier/devenv/tests/load
       env:
         CCIP_ENV: prod-testnet
         CCIP_CONFIG_FILE: ${{ inputs.config_file }}

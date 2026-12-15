@@ -10,7 +10,7 @@ inputs:
     default: chainlink-canton
   test-package-dir:
     description: >-
-      Path under ccip/devenv/tests/ where go test ran (e.g. e2e, load, integration).
+      Path under verifier/devenv/tests/ where go test ran (e.g. e2e, load, integration).
     required: true
   log-dump-suffix:
     description: Suffix passed to ccv dl --dir-suffix
@@ -29,7 +29,7 @@ runs:
     - name: Dump logs if they're not already dumped
       if: always()
       shell: bash
-      working-directory: ${{ inputs.canton-path }}/ccip/devenv/tests/${{ inputs.test-package-dir }}
+      working-directory: ${{ inputs.canton-path }}/verifier/devenv/tests/${{ inputs.test-package-dir }}
       run: |
         if [ ! -d "logs" ] || [ -z "$(ls -A logs 2>/dev/null)" ]; then
           echo "Logs not found or empty. Dumping logs manually..."
@@ -44,5 +44,5 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}
-        path: ${{ inputs.canton-path }}/ccip/devenv/tests/${{ inputs.test-package-dir }}/logs
+        path: ${{ inputs.canton-path }}/verifier/devenv/tests/${{ inputs.test-package-dir }}/logs
         retention-days: ${{ inputs.retention-days }}
