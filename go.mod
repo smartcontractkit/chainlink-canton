@@ -33,7 +33,7 @@ require (
 	github.com/smartcontractkit/chainlink-ccv v0.24.1
 	github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-303b6d18e114
 	github.com/smartcontractkit/chainlink-ccv/deployment v0.2.0
-	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef
+	github.com/smartcontractkit/chainlink-common v0.11.2-ccip2.58.1
 	github.com/smartcontractkit/chainlink-deployments-framework v0.134.1
 	github.com/smartcontractkit/chainlink-protos/job-distributor v0.20.0
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
