@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.4.0...eds/v1.5.0) (2026-12-16)
+
+
+### Features
+
+* **contracts:** Allow GlobalTokenSenderReceiver to be owned by third-party ([#1344](https://github.com/smartcontractkit/chainlink-canton/issues/1344)) ([393bb19](https://github.com/smartcontractkit/chainlink-canton/commit/393bb196d37d0ec5639243c24ca75366fa07ccb7))
+
+
+### Bug Fixes
+
+* Increase and make gRPC receive limit configurable ([#1321](https://github.com/smartcontractkit/chainlink-canton/issues/1321)) ([ac531d0](https://github.com/smartcontractkit/chainlink-canton/commit/ac531d0f4e3127c2aa54e8924f64115b0e45e2d2))
+
 ## [1.4.0](https://github.com/smartcontractkit/chainlink-canton/compare/eds/v1.3.0...eds/v1.4.0) (2026-12-09)
 
 
