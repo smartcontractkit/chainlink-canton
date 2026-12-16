@@ -228,6 +228,10 @@ type TokenPool struct {
 	// The owner party of the token pool.
 	PoolOwner string `toml:"pool_owner" validate:"required"`
 
+	// MaxHoldings caps how many holdings the token pool API returns per send/execute response
+	// (and thus how many input holdings a release may consume). Zero means unlimited.
+	MaxHoldings int `toml:"max_holdings" validate:"gte=0"`
+
 	Factory             *Factory             `toml:"factory" validate:"omitnil"`
 	TransferPreapproval *TransferPreapproval `toml:"transfer_preapproval" validate:"omitnil"`
 }
