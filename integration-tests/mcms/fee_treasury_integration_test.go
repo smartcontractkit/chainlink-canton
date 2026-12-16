@@ -32,7 +32,7 @@ import (
 //	Phase 1 (MCMS-governed): the full MCMS batch (SetRoot -> ExecuteOp(ScheduleBatch) ->
 //	  ExecuteScheduledBatch -> processCallsLoopInternal -> mcmsEntrypoint "AuthorizeFeeWithdrawal")
 //	  creates a FeeWithdrawalAuthorization with the approved policy.
-//	Phase 2 (outside MCMS): anyone submits ExecuteFeeWithdrawal with live Amulet holdings, the real
+//	Phase 2 (outside MCMS): feeOwner or the recipient submits ExecuteFeeWithdrawal with live Amulet holdings, the real
 //	  TransferFactory, and disclosed mining-round context, moving fees from feeOwner to the recipient.
 func TestFeeTreasury_WithdrawFeesEndToEndViaMCMS(t *testing.T) {
 	t.Parallel()

@@ -26,7 +26,7 @@ var (
 
 const (
 	PackageName = "ccip-fee-treasury"
-	PackageID   = "4f453b58eeabfb37aeb633e7053ca548d4ac05838feb9a39d376b3cb19017f58"
+	PackageID   = "8daa0acd3d4b8ffac23c75e9ca2fca8e273ec898b3a4969140449f3c1606214a"
 	SDKVersion  = "3.4.11"
 )
 
