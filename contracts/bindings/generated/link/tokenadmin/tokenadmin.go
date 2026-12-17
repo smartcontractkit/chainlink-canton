@@ -26,7 +26,7 @@ var (
 
 const (
 	PackageName = "link-token-admin"
-	PackageID   = "506338cda467b8dc4515e66cddaabd234e8d3f9bdb4a3222f252e205c7afd66a"
+	PackageID   = "9fddc3c68e3ad277dec0036812c579dbe0f9660b7dbaf7d5fd791335471c1e5b"
 	SDKVersion  = "3.4.11"
 )
 
