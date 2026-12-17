@@ -96,7 +96,8 @@ template MCMSFeeTreasury
 -- Anyone can submit ExecuteFeeWithdrawal — security comes from the locked policy
 -- (recipient, instrument, amount cap, expiry), not from restricting who calls it.
 -- A partial withdrawal recreates the contract with the unused cap, so a small amount
--- cannot burn the approval and total spend stays within the approved maxAmount.
+-- cannot burn the approval. maxAmount caps the amount sent to the recipient;
+-- feeOwner also pays any sender-side token fee on top of it.
 -- instanceId makes this authorization independently addressable by MCMS for cancellation,
 -- and it carries over to the recreated contract.
 template FeeWithdrawalAuthorization
@@ -205,7 +206,8 @@ template FeeWithdrawalAuthorization
 
 -- | Withdraw path for a pending fee transfer whose recipient never acted. The
 -- | instruction's Withdraw is sender-controlled and the sender is feeOwner,
--- | which acts through MCMS.
+-- | which acts through MCMS. The stored instruction contract ID must stay live
+-- | until withdrawn, so fee tokens must not replace pending instructions.
 template FeeTransferRecovery
     with
         instanceId             : Text

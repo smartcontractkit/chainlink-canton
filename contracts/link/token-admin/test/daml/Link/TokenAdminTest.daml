@@ -98,6 +98,29 @@ template StubAllocationFactory
           admin = stubFactoryAdmin
           meta = MetadataV1.emptyMetadata
 
+-- | Transfer factory that always returns a failed transfer result.
+template StubFailingTransferFactory
+  with
+    stubAdmin : Party
+  where
+    signatory stubAdmin
+
+    interface instance TransferV1.TransferFactory for StubFailingTransferFactory where
+      view = TransferV1.TransferFactoryView with
+        admin = stubAdmin
+        meta = MetadataV1.emptyMetadata
+
+      transferFactory_transferImpl _self _arg =
+        pure TransferV1.TransferInstructionResult with
+          senderChangeCids = []
+          output = TransferV1.TransferInstructionResult_Failed
+          meta = MetadataV1.emptyMetadata
+
+      transferFactory_publicFetchImpl _self _arg =
+        pure TransferV1.TransferFactoryView with
+          admin = stubAdmin
+          meta = MetadataV1.emptyMetadata
+
 -- ========================================================
 -- |                 Shared test fixtures                  |
 -- ========================================================
@@ -1445,6 +1468,56 @@ pendingTransferFixture suffix timeoutHours = do
   TransferV1.TransferInstructionResult_Pending transferInstructionCid <- pure transferResult.output
   recoveryCid <- findTransferRecovery admin "transfer-auth"
   pure (admin, alice, transferAuthCid, recoveryCid, transferInstructionCid)
+
+-- | A failed transfer aborts and leaves the authorization in place for a retry.
+testTokenAdminTransferFailedKeepsAuthorization : Script ()
+testTokenAdminTransferFailedKeepsAuthorization = script do
+  admin <- allocateParty "token-admin-owner-transfer-fail"
+  operator <- allocateParty "token-admin-operator-transfer-fail"
+  alice <- allocateParty "token-admin-alice-transfer-fail"
+  let instanceId = "token-admin-instance-transfer-fail"
+      instrumentId = HoldingV1.InstrumentId with admin, id = "LINK"
+
+  registryCid <- mkRegistry admin instrumentId "token-admin-registry-transfer-fail"
+  adminCid <- submit admin do
+    createCmd LinkTokenAdmin with
+      ccipOwner = admin
+      instanceId
+      instrumentId
+      paused = False
+      observers = []
+
+  inputCids <- mintViaRegistry admin registryCid instrumentId admin 20.0
+  factoryCid <- submit admin do
+    createCmd StubFailingTransferFactory with stubAdmin = admin
+
+  let instAddr = InstanceAddress.makeText instanceId admin
+      contractIds = Map.fromList [(instAddr, toAnyContractId adminCid)]
+
+  _ <- exerciseEntrypoint admin adminCid "ApproveTransfer"
+    (CodecGen.encodeApproveTransferParams ApproveTransferParams with
+      authorizationId = "transfer-auth"
+      receiver = alice
+      amount = 12.0
+      reference = "transfer-ref"
+      validForSeconds = 3600)
+    contractIds
+
+  transferAuthCid <- findTransferAuthorization admin "transfer-auth"
+
+  result <- trySubmit (actAs operator <> readAs admin) do
+    exerciseCmd transferAuthCid ExecuteTransfer with
+      submitter = operator
+      tokenAdminCid = adminCid
+      transferFactoryCid = toInterfaceContractId @TransferV1.TransferFactory factoryCid
+      inputHoldingCids = inputCids
+      transferTimeoutHours = None
+      registryContext = MetadataV1.emptyChoiceContext
+      meta = MetadataV1.emptyMetadata
+
+  mustFailWith "LinkTransferAuthorization.Execute: token transfer failed" result
+  Some _ <- queryContractId admin transferAuthCid
+  pure ()
 
 -- | A pending transfer consumes its authorization and creates a recovery
 -- | pointing at the live instruction.
