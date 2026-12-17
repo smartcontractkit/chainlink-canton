@@ -34,7 +34,7 @@ require (
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef
 	github.com/smartcontractkit/chainlink-deployments-framework v0.134.1
 	github.com/smartcontractkit/chainlink-evm/gethwrappers v0.0.0-20261002202636-d1ee27b0b587
-	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.5-0.20261215104748-6015492f3437
+	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.5
 	github.com/smartcontractkit/chainlink-testing-framework/wasp v1.53.0
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
 	github.com/stretchr/testify v1.12.1
@@ -147,6 +147,7 @@ require (
 	github.com/dennwc/varint v1.0.0 // indirect
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/distribution/reference v0.6.0 // indirect
+	github.com/docker/docker v28.5.1+incompatible // indirect
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
@@ -316,6 +317,7 @@ require (
 	github.com/moby/moby/client v0.6.2 // indirect
 	github.com/moby/patternmatcher v0.6.1 // indirect
 	github.com/moby/spdystream v0.5.1 // indirect
+	github.com/moby/sys/atomicwriter v0.1.0 // indirect
 	github.com/moby/sys/sequential v0.7.0 // indirect
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/moby/sys/userns v0.1.0 // indirect
