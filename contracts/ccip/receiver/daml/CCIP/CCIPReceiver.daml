@@ -206,9 +206,11 @@ template CCIPReceiver
                     tokenReleaseResult
 
         -- | Client interface implementation, so the SDK can drive this
-        -- orchestrator through the stable ICCIPReceiver interface. Inputs are
-        -- converted to this template's local types, and the receipt from
-        -- Execute is mapped onto ReceiverExecuteResult with state SUCCESS.
+        -- orchestrator through the stable ICCIPReceiver interface. The
+        -- interface's canonical input types are converted to this template's
+        -- local types, and the local CCIPMessageReceived receipt is mapped
+        -- onto the interface's ReceiverExecuteResult (the execution state is
+        -- read back from the router).
         interface instance CCIP.UserV1.Receiver.ICCIPReceiver for CCIPReceiver where
             view = CCIP.UserV1.Receiver.ICCIPReceiverView with
                 owner = owner

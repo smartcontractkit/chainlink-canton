@@ -219,8 +219,8 @@ template CCIPSender
                     pure (fees ++ [q])
                     ) [] ccvSendInputs
 
-                quotedTokenSendFee <- case (message.tokenTransfer, tokenTransferInput) of
-                    (None, None) -> pure None
+                (quotedTokenSendFee, poolFeeBps) <- case (message.tokenTransfer, tokenTransferInput) of
+                    (None, None) -> pure (None, 0.0)
                     (None, Some _) ->
                         abort "sender: tokenTransferInput provided without token transfer"
                     (Some _, None) ->
@@ -232,7 +232,7 @@ template CCIPSender
                             tokenInstrumentId = tt.token
                             context = tokenTransferInput.context
                             caller = owner
-                        pure (Some q)
+                        pure (Some q, q.tokenFeeBps)
                 executorFeeQuote <- case extraArgs.executor of
                     CCIP.ClientV2.Executor_NoExecutor -> do
                         assertMsg "sender: executorInput not allowed for no-executor mode"
@@ -469,9 +469,10 @@ template CCIPSender
                     feeTokenExtraArgs = feeTokenInput.feeTokenExtraArgs
 
         -- | Client interface implementation, so the SDK can drive this
-        -- orchestrator through the stable ICCIPSender interface. Inputs are
-        -- converted to this template's local types and GetFee returns the
-        -- GetFee2 result directly.
+        -- orchestrator through the stable ICCIPSender interface. The
+        -- interface's canonical input types are converted to this template's
+        -- local types, and the richer local GetFee result is projected onto
+        -- CCIP.ClientV2.GetFeeResult (rounded to Numeric 0).
         interface instance CCIP.UserV1.Sender.ICCIPSender for CCIPSender where
             view = CCIP.UserV1.Sender.ICCIPSenderView with
                 owner = owner
