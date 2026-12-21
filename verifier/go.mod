@@ -16,7 +16,7 @@ require (
 	github.com/smartcontractkit/chain-selectors v1.0.114
 	github.com/smartcontractkit/chainlink-canton/authentication v1.2.0
 	github.com/smartcontractkit/chainlink-canton/contracts/v2 v2.1.1
-	github.com/smartcontractkit/chainlink-ccv v0.24.1
+	github.com/smartcontractkit/chainlink-ccv v0.24.2
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
