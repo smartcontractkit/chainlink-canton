@@ -24,7 +24,7 @@ var CCIP_EventsV2_Receipts = require('../../../CCIP/EventsV2/Receipts/module');
 exports.CCIPMessageSent = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-events-v2:CCIP.EventsV2.Events:CCIPMessageSent',
-    templateIdWithPackageId: '#bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:CCIPMessageSent',
+    templateIdWithPackageId: 'bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:CCIPMessageSent',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -93,7 +93,7 @@ exports.CCIPMessageSentEvent = {
 exports.ExecutionStateChanged = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-events-v2:CCIP.EventsV2.Events:ExecutionStateChanged',
-    templateIdWithPackageId: '#bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:ExecutionStateChanged',
+    templateIdWithPackageId: 'bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:ExecutionStateChanged',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -154,7 +154,7 @@ exports.ExecutionStateChangedEvent = {
 exports.TokenReceiveTicketClaimed = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-events-v2:CCIP.EventsV2.Events:TokenReceiveTicketClaimed',
-    templateIdWithPackageId: '#bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:TokenReceiveTicketClaimed',
+    templateIdWithPackageId: 'bfe1045f369796e1f8320e3c3d3b43142009ce1e8a6773b57b12f49c357c2f3f:CCIP.EventsV2.Events:TokenReceiveTicketClaimed',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

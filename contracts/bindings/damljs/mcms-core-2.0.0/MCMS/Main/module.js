@@ -208,7 +208,7 @@ exports.IsOperationReady = {
 exports.MCMS = damlTypes.assembleTemplate(
   {
     templateId: '#mcms-core:MCMS.Main:MCMS',
-    templateIdWithPackageId: '#001aaaed38e8f24dca44c618ccfe7779e9ad2eb120395c89b7d9828617144f5c:MCMS.Main:MCMS',
+    templateIdWithPackageId: '001aaaed38e8f24dca44c618ccfe7779e9ad2eb120395c89b7d9828617144f5c:MCMS.Main:MCMS',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

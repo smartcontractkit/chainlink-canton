@@ -76,7 +76,7 @@ exports.GetSourceChainConfig = {
 exports.GlobalConfig = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-core-v2:CCIP.CoreV2.GlobalConfig:GlobalConfig',
-    templateIdWithPackageId: '#7a08ead9e5158d6e493c144c63a91b1a7e23b9424359c1551ccfad991ba39c39:CCIP.CoreV2.GlobalConfig:GlobalConfig',
+    templateIdWithPackageId: '7a08ead9e5158d6e493c144c63a91b1a7e23b9424359c1551ccfad991ba39c39:CCIP.CoreV2.GlobalConfig:GlobalConfig',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

@@ -93,7 +93,7 @@ exports.GetRequiredCCVsForExecuteFromRouter = {
 exports.OffRamp = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-runtime-v2:CCIP.RuntimeV2.OffRamp:OffRamp',
-    templateIdWithPackageId: '#2235ebbb5f722d88a0e21aba9ced9abd0b637762768b8d38e17a4777fb8a3238:CCIP.RuntimeV2.OffRamp:OffRamp',
+    templateIdWithPackageId: '2235ebbb5f722d88a0e21aba9ced9abd0b637762768b8d38e17a4777fb8a3238:CCIP.RuntimeV2.OffRamp:OffRamp',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

@@ -86,7 +86,7 @@ exports.ApplyTokenTransferFeeConfigUpdates = {
 exports.BurnMintTokenPool = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-burn-mint-token-pool-v2:CCIP.BurnMintTokenPoolV2:BurnMintTokenPool',
-    templateIdWithPackageId: '#a4a07fc1d1d686f778821a78c795c8df6dc3896dd3f171d991bfa5f374f86662:CCIP.BurnMintTokenPoolV2:BurnMintTokenPool',
+    templateIdWithPackageId: 'a4a07fc1d1d686f778821a78c795c8df6dc3896dd3f171d991bfa5f374f86662:CCIP.BurnMintTokenPoolV2:BurnMintTokenPool',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

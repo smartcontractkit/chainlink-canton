@@ -31,7 +31,7 @@ exports.Consume = {
 exports.TokenReceiveTicket = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-tickets-v2:CCIP.TicketsV2:TokenReceiveTicket',
-    templateIdWithPackageId: '#506234a38fffe1945e3b5ff3a5e444a237fa9592b249b0f7444c194207df2c2d:CCIP.TicketsV2:TokenReceiveTicket',
+    templateIdWithPackageId: '506234a38fffe1945e3b5ff3a5e444a237fa9592b249b0f7444c194207df2c2d:CCIP.TicketsV2:TokenReceiveTicket',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

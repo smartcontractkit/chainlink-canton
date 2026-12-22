@@ -23,7 +23,7 @@ var CCIP_APIV2_SendingMessage = require('../../../CCIP/APIV2/SendingMessage/modu
 
 exports.ITokenAdminRegistry = damlTypes.assembleInterface(
   '#ccip-api-v2:CCIP.APIV2.TokenAdminRegistry:ITokenAdminRegistry',
-  '#7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.TokenAdminRegistry:ITokenAdminRegistry',
+  '7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.TokenAdminRegistry:ITokenAdminRegistry',
   function () { return exports.TokenAdminRegistryView; },
   {
     Archive: {
@@ -211,7 +211,7 @@ exports.ITokenAdminRegistry = damlTypes.assembleInterface(
 
 exports.ITokenConfig = damlTypes.assembleInterface(
   '#ccip-api-v2:CCIP.APIV2.TokenAdminRegistry:ITokenConfig',
-  '#7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.TokenAdminRegistry:ITokenConfig',
+  '7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.TokenAdminRegistry:ITokenConfig',
   function () { return exports.TokenConfigView; },
   {
     Archive: {

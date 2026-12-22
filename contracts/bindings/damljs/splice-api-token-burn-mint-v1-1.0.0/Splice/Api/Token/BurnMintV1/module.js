@@ -17,7 +17,7 @@ var pkg9e70a8b3510d617f8a136213f33d6a903a10ca0eeec76bb06ba55d1ed9680f69 = requir
 
 exports.BurnMintFactory = damlTypes.assembleInterface(
   '#splice-api-token-burn-mint-v1:Splice.Api.Token.BurnMintV1:BurnMintFactory',
-  '#9cc2cbc838ef38dc2c7f34014c9c452bcf71b8e2a4f939235fc0b5d0924b185e:Splice.Api.Token.BurnMintV1:BurnMintFactory',
+  '9cc2cbc838ef38dc2c7f34014c9c452bcf71b8e2a4f939235fc0b5d0924b185e:Splice.Api.Token.BurnMintV1:BurnMintFactory',
   function () { return exports.BurnMintFactoryView; },
   {
     Archive: {

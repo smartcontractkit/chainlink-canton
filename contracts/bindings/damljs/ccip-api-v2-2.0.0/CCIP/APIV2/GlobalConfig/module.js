@@ -17,7 +17,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 
 exports.IGlobalConfig = damlTypes.assembleInterface(
   '#ccip-api-v2:CCIP.APIV2.GlobalConfig:IGlobalConfig',
-  '#7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.GlobalConfig:IGlobalConfig',
+  '7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.GlobalConfig:IGlobalConfig',
   function () { return exports.GlobalConfigView; },
   {
     Archive: {

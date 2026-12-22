@@ -16,7 +16,7 @@ var pkgb70db8369e1c461d5c70f1c86f526a29e9776c655e6ffc2560f95b05ccb8b946 = requir
 
 exports.AnyContract = damlTypes.assembleInterface(
   '#splice-api-token-metadata-v1:Splice.Api.Token.MetadataV1:AnyContract',
-  '#4ded6b668cb3b64f7a88a30874cd41c75829f5e064b3fbbadf41ec7e8363354f:Splice.Api.Token.MetadataV1:AnyContract',
+  '4ded6b668cb3b64f7a88a30874cd41c75829f5e064b3fbbadf41ec7e8363354f:Splice.Api.Token.MetadataV1:AnyContract',
   function () { return exports.AnyContractView; },
   {
     Archive: {

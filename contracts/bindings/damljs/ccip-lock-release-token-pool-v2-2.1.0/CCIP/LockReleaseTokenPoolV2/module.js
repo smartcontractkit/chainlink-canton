@@ -192,7 +192,7 @@ exports.LockOrBurn = {
 exports.LockReleaseTokenPool = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-lock-release-token-pool-v2:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool',
-    templateIdWithPackageId: '#7a9aef5d7e6c613c2c57365e732554f049e66f96a6f1d29ca190f5d767580a5a:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool',
+    templateIdWithPackageId: '7a9aef5d7e6c613c2c57365e732554f049e66f96a6f1d29ca190f5d767580a5a:CCIP.LockReleaseTokenPoolV2:LockReleaseTokenPool',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

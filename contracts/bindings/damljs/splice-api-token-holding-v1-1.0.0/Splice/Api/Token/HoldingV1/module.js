@@ -17,7 +17,7 @@ var pkgb70db8369e1c461d5c70f1c86f526a29e9776c655e6ffc2560f95b05ccb8b946 = requir
 
 exports.Holding = damlTypes.assembleInterface(
   '#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding',
-  '#718a0f77e505a8de22f188bd4c87fe74101274e9d4cb1bfac7d09aec7158d35b:Splice.Api.Token.HoldingV1:Holding',
+  '718a0f77e505a8de22f188bd4c87fe74101274e9d4cb1bfac7d09aec7158d35b:Splice.Api.Token.HoldingV1:Holding',
   function () { return exports.HoldingView; },
   {
     Archive: {

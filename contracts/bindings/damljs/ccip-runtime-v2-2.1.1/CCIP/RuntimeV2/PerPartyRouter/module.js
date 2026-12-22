@@ -46,7 +46,7 @@ exports.AddCustomObservers = {
 exports.ArchivedExecutedMessages = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-runtime-v2:CCIP.RuntimeV2.PerPartyRouter:ArchivedExecutedMessages',
-    templateIdWithPackageId: '#00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:ArchivedExecutedMessages',
+    templateIdWithPackageId: '00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:ArchivedExecutedMessages',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -366,7 +366,7 @@ exports.IsExecuted = {
 exports.PerPartyRouter = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-runtime-v2:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouter',
-    templateIdWithPackageId: '#00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouter',
+    templateIdWithPackageId: '00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouter',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -573,7 +573,7 @@ damlTypes.registerTemplate(exports.PerPartyRouter, ['00ce3527b21ca012761fa58fae1
 exports.PerPartyRouterFactory = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-runtime-v2:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouterFactory',
-    templateIdWithPackageId: '#00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouterFactory',
+    templateIdWithPackageId: '00ce3527b21ca012761fa58fae105954103a62bc4d72a2018d001b32b79a11a9:CCIP.RuntimeV2.PerPartyRouter:PerPartyRouterFactory',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
