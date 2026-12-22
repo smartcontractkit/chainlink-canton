@@ -28,7 +28,7 @@ var (
 
 const (
 	PackageName = "ccip-global-token-sender-receiver-v1"
-	PackageID   = "6e1542913d18728b92d3f64839c2d5bac748ae61d3e9f8d48ef0337a548deb2f"
+	PackageID   = "d09d33ca64edf54488c76cbaed9f0ed26f7f0d1c376cd9be989922c8eee199f1"
 	SDKVersion  = "3.4.11"
 )
 
