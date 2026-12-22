@@ -531,6 +531,8 @@ template LinkTransferAuthorization
         -- acts, and its Withdraw choice is sender-controlled, so only MCMS can
         -- ever reach it. The recovery created here is that withdraw path.
         case result.output of
+          TransferV1.TransferInstructionResult_Failed ->
+            abort "LinkTransferAuthorization.Execute: token transfer failed"
           TransferV1.TransferInstructionResult_Pending transferInstructionCid -> do
             _ <- create LinkTransferRecovery with
               ccipOwner
