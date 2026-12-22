@@ -1,7 +1,9 @@
 sdk-version: 3.4.11
 name: ccip-registry-burn-mint-token-pool-v2
 source: daml
-version: 2.0.0
+version: 2.0.1
+upgrades: ../../../dars/released/ccip-registry-burn-mint-token-pool-v2-2.0.0.dar
+# 2.0.1 upgrades 2.0.0: Initialize binds the registry argument to the configured address (#1259).
 # Fresh lineage: 2.0.0 decouples Initialize from ccip-core (choice-signature
 # change via the APIV2 TokenAdminRegistry interface), so it cannot upgrade the
 # released 1.0.0 artifacts — they are superseded, not upgraded.
