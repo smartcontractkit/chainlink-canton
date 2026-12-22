@@ -48,7 +48,7 @@ exports.CreateTransferPreapproval = {
 exports.LinkHolding = damlTypes.assembleTemplate(
   {
     templateId: '#link:Link.Token:LinkHolding',
-    templateIdWithPackageId: 'f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkHolding',
+    templateIdWithPackageId: '#f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkHolding',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -90,7 +90,7 @@ damlTypes.registerTemplate(exports.LinkHolding, ['f83b5db150d68564a63d9a5760a8a4
 exports.LinkRegistry = damlTypes.assembleTemplate(
   {
     templateId: '#link:Link.Token:LinkRegistry',
-    templateIdWithPackageId: 'f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkRegistry',
+    templateIdWithPackageId: '#f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkRegistry',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -143,7 +143,7 @@ damlTypes.registerTemplate(exports.LinkRegistry, ['f83b5db150d68564a63d9a5760a8a
 exports.LinkTransferInstruction = damlTypes.assembleTemplate(
   {
     templateId: '#link:Link.Token:LinkTransferInstruction',
-    templateIdWithPackageId: 'f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkTransferInstruction',
+    templateIdWithPackageId: '#f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkTransferInstruction',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -181,7 +181,7 @@ damlTypes.registerTemplate(exports.LinkTransferInstruction, ['f83b5db150d68564a6
 exports.LinkTransferPreapproval = damlTypes.assembleTemplate(
   {
     templateId: '#link:Link.Token:LinkTransferPreapproval',
-    templateIdWithPackageId: 'f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkTransferPreapproval',
+    templateIdWithPackageId: '#f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LinkTransferPreapproval',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -240,7 +240,7 @@ damlTypes.registerTemplate(exports.LinkTransferPreapproval, ['f83b5db150d68564a6
 exports.LockedLinkHolding = damlTypes.assembleTemplate(
   {
     templateId: '#link:Link.Token:LockedLinkHolding',
-    templateIdWithPackageId: 'f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LockedLinkHolding',
+    templateIdWithPackageId: '#f83b5db150d68564a63d9a5760a8a49323424f58ebbea0e089fe79643a8f29c2:Link.Token:LockedLinkHolding',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

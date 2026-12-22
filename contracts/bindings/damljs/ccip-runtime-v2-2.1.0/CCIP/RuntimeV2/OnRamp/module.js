@@ -218,7 +218,7 @@ exports.GetRequiredCCVsForSendFromRouter = {
 exports.OnRamp = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-runtime-v2:CCIP.RuntimeV2.OnRamp:OnRamp',
-    templateIdWithPackageId: 'b43a9896a3d6753fa23d25f42b6021a20984d807ca73f0dc08be71b582451e1c:CCIP.RuntimeV2.OnRamp:OnRamp',
+    templateIdWithPackageId: '#b43a9896a3d6753fa23d25f42b6021a20984d807ca73f0dc08be71b582451e1c:CCIP.RuntimeV2.OnRamp:OnRamp',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

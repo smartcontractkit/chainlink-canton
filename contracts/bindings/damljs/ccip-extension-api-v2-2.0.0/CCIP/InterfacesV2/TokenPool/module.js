@@ -20,7 +20,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 
 exports.ITokenPool = damlTypes.assembleInterface(
   '#ccip-extension-api-v2:CCIP.InterfacesV2.TokenPool:ITokenPool',
-  '289011bdbefe42c7dbea0a4f101127095e8b5f5281d45c84f6eca06de11689a4:CCIP.InterfacesV2.TokenPool:ITokenPool',
+  '#289011bdbefe42c7dbea0a4f101127095e8b5f5281d45c84f6eca06de11689a4:CCIP.InterfacesV2.TokenPool:ITokenPool',
   function () { return exports.TokenPoolView; },
   {
     Archive: {

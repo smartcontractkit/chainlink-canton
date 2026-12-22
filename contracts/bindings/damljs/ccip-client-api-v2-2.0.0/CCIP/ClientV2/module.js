@@ -22,7 +22,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 
 exports.ICCIPMessageSent = damlTypes.assembleInterface(
   '#ccip-client-api-v2:CCIP.ClientV2:ICCIPMessageSent',
-  'b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:ICCIPMessageSent',
+  '#b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:ICCIPMessageSent',
   function () { return exports.CCIPMessageSentView; },
   {
     Archive: {
@@ -42,7 +42,7 @@ exports.ICCIPMessageSent = damlTypes.assembleInterface(
 
 exports.IExecutionStateChanged = damlTypes.assembleInterface(
   '#ccip-client-api-v2:CCIP.ClientV2:IExecutionStateChanged',
-  'b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:IExecutionStateChanged',
+  '#b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:IExecutionStateChanged',
   function () { return exports.ExecutionStateChangedView; },
   {
     Archive: {
@@ -62,7 +62,7 @@ exports.IExecutionStateChanged = damlTypes.assembleInterface(
 
 exports.PerPartyRouter = damlTypes.assembleInterface(
   '#ccip-client-api-v2:CCIP.ClientV2:PerPartyRouter',
-  'b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:PerPartyRouter',
+  '#b8e4dfb8d64853c7f9aee4e93385462587745bdc703fceb750993f2723ebd984:CCIP.ClientV2:PerPartyRouter',
   function () { return exports.PerPartyRouterView; },
   {
     Archive: {

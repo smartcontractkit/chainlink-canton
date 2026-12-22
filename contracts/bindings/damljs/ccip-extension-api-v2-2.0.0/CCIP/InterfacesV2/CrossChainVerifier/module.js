@@ -17,7 +17,7 @@ var pkg9e70a8b3510d617f8a136213f33d6a903a10ca0eeec76bb06ba55d1ed9680f69 = requir
 
 exports.ICrossChainVerifier = damlTypes.assembleInterface(
   '#ccip-extension-api-v2:CCIP.InterfacesV2.CrossChainVerifier:ICrossChainVerifier',
-  '289011bdbefe42c7dbea0a4f101127095e8b5f5281d45c84f6eca06de11689a4:CCIP.InterfacesV2.CrossChainVerifier:ICrossChainVerifier',
+  '#289011bdbefe42c7dbea0a4f101127095e8b5f5281d45c84f6eca06de11689a4:CCIP.InterfacesV2.CrossChainVerifier:ICrossChainVerifier',
   function () { return exports.CrossChainVerifierView; },
   {
     Archive: {

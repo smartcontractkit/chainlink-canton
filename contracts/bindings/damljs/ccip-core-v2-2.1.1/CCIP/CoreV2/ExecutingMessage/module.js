@@ -74,7 +74,7 @@ exports.CancelExecute = {
 exports.ExecutingMessage = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-core-v2:CCIP.CoreV2.ExecutingMessage:ExecutingMessage',
-    templateIdWithPackageId: '7a08ead9e5158d6e493c144c63a91b1a7e23b9424359c1551ccfad991ba39c39:CCIP.CoreV2.ExecutingMessage:ExecutingMessage',
+    templateIdWithPackageId: '#7a08ead9e5158d6e493c144c63a91b1a7e23b9424359c1551ccfad991ba39c39:CCIP.CoreV2.ExecutingMessage:ExecutingMessage',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

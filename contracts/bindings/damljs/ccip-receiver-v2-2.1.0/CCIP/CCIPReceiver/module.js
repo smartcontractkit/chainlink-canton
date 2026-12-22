@@ -21,7 +21,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 exports.CCIPMessageReceived = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-receiver-v2:CCIP.CCIPReceiver:CCIPMessageReceived',
-    templateIdWithPackageId: '95c3cdc53c172c7202f5b2711ad01d591c84e0aa00cbce4fd0d9ad8f75c11552:CCIP.CCIPReceiver:CCIPMessageReceived',
+    templateIdWithPackageId: '#95c3cdc53c172c7202f5b2711ad01d591c84e0aa00cbce4fd0d9ad8f75c11552:CCIP.CCIPReceiver:CCIPMessageReceived',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
@@ -62,7 +62,7 @@ damlTypes.registerTemplate(exports.CCIPMessageReceived, ['95c3cdc53c172c7202f5b2
 exports.CCIPReceiver = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-receiver-v2:CCIP.CCIPReceiver:CCIPReceiver',
-    templateIdWithPackageId: '95c3cdc53c172c7202f5b2711ad01d591c84e0aa00cbce4fd0d9ad8f75c11552:CCIP.CCIPReceiver:CCIPReceiver',
+    templateIdWithPackageId: '#95c3cdc53c172c7202f5b2711ad01d591c84e0aa00cbce4fd0d9ad8f75c11552:CCIP.CCIPReceiver:CCIPReceiver',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

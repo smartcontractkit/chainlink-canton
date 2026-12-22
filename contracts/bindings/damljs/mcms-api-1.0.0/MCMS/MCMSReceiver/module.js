@@ -15,7 +15,7 @@ var pkg9e70a8b3510d617f8a136213f33d6a903a10ca0eeec76bb06ba55d1ed9680f69 = requir
 
 exports.MCMSReceiver = damlTypes.assembleInterface(
   '#mcms-api:MCMS.MCMSReceiver:MCMSReceiver',
-  '674d8f60de56afd32698ae19516260217c73dd9ed082680fa840ede4b7665240:MCMS.MCMSReceiver:MCMSReceiver',
+  '#674d8f60de56afd32698ae19516260217c73dd9ed082680fa840ede4b7665240:MCMS.MCMSReceiver:MCMSReceiver',
   function () { return exports.MCMSReceiverView; },
   {
     Archive: {

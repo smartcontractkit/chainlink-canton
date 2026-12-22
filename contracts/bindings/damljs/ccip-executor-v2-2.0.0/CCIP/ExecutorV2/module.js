@@ -77,7 +77,7 @@ exports.CalculateFee = {
 exports.Executor = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-executor-v2:CCIP.ExecutorV2:Executor',
-    templateIdWithPackageId: 'f0fa05643b29b791f7928bcfb91f7bbf6c33622e91859fc3ef69c85482b4a688:CCIP.ExecutorV2:Executor',
+    templateIdWithPackageId: '#f0fa05643b29b791f7928bcfb91f7bbf6c33622e91859fc3ef69c85482b4a688:CCIP.ExecutorV2:Executor',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

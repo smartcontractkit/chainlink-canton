@@ -92,7 +92,7 @@ exports.CalculateFee = {
 exports.CommitteeVerifier = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-committee-verifier-v2:CCIP.CommitteeVerifierV2:CommitteeVerifier',
-    templateIdWithPackageId: '0ad9d7694de68cd774fe399999722cf5fd8c514066125261e21b42431cfc962e:CCIP.CommitteeVerifierV2:CommitteeVerifier',
+    templateIdWithPackageId: '#0ad9d7694de68cd774fe399999722cf5fd8c514066125261e21b42431cfc962e:CCIP.CommitteeVerifierV2:CommitteeVerifier',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

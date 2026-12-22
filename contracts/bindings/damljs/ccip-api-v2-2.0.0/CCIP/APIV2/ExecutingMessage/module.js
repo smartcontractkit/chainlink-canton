@@ -18,7 +18,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 
 exports.IExecutingMessage = damlTypes.assembleInterface(
   '#ccip-api-v2:CCIP.APIV2.ExecutingMessage:IExecutingMessage',
-  '7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.ExecutingMessage:IExecutingMessage',
+  '#7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.ExecutingMessage:IExecutingMessage',
   function () { return exports.ExecutingMessageView; },
   {
     Archive: {
@@ -62,7 +62,7 @@ exports.IExecutingMessage = damlTypes.assembleInterface(
 
 exports.ITokenReceiveTicket = damlTypes.assembleInterface(
   '#ccip-api-v2:CCIP.APIV2.ExecutingMessage:ITokenReceiveTicket',
-  '7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.ExecutingMessage:ITokenReceiveTicket',
+  '#7fffaf108129d37413d8edfbd91ffe373051b2cb0621c26e245093c6138daf58:CCIP.APIV2.ExecutingMessage:ITokenReceiveTicket',
   function () { return exports.TokenReceiveTicketView; },
   {
     Archive: {

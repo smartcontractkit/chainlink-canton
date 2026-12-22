@@ -23,7 +23,7 @@ var pkgb9f630bb75179b06f350030282a2276259016da59ba60677b3a8280d854dc2d8 = requir
 exports.CCIPSender = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-sender-v2:CCIP.CCIPSender:CCIPSender',
-    templateIdWithPackageId: '7ffa2b979e063523780a09ae70c71166410b177abb98094e448c658869335af3:CCIP.CCIPSender:CCIPSender',
+    templateIdWithPackageId: '#7ffa2b979e063523780a09ae70c71166410b177abb98094e448c658869335af3:CCIP.CCIPSender:CCIPSender',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

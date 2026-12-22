@@ -27,7 +27,5 @@
   "dependencies": {
     "@mojotech/json-type-validation": "^3.1.0"
   },
-  "peerDependencies": {
-    "@daml/types": "^3.7.4"
-  }
+  "peerDependencies": {}
 }

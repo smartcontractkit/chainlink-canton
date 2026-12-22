@@ -271,7 +271,7 @@ exports.FinalizeSendResult = {
 exports.SendingMessage = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-core-v2:CCIP.CoreV2.SendingMessage:SendingMessage',
-    templateIdWithPackageId: '7f6d5a64b55cc88008c9664d166ffa8eee2998e17425106ea1b036baeed85924:CCIP.CoreV2.SendingMessage:SendingMessage',
+    templateIdWithPackageId: '#7f6d5a64b55cc88008c9664d166ffa8eee2998e17425106ea1b036baeed85924:CCIP.CoreV2.SendingMessage:SendingMessage',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

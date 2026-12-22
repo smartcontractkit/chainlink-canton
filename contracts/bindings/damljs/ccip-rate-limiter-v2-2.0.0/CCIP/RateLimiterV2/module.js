@@ -73,7 +73,7 @@ exports.RateLimitMode = {
 exports.RateLimiter = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-rate-limiter-v2:CCIP.RateLimiterV2:RateLimiter',
-    templateIdWithPackageId: '62e9c12c62db5de2138722340d7ff597f9a07678aeba1e1fbf9ad121a9e89d40:CCIP.RateLimiterV2:RateLimiter',
+    templateIdWithPackageId: '#62e9c12c62db5de2138722340d7ff597f9a07678aeba1e1fbf9ad121a9e89d40:CCIP.RateLimiterV2:RateLimiter',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {

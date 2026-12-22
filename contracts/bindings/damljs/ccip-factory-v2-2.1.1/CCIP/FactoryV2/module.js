@@ -29,7 +29,7 @@ var pkgfc1fcb7dbfd1959cafbd54bfa6f6cc88c1678607b0f95ee3f6ee8e9ee8eb2b60 = requir
 exports.CCIPFactory = damlTypes.assembleTemplate(
   {
     templateId: '#ccip-factory-v2:CCIP.FactoryV2:CCIPFactory',
-    templateIdWithPackageId: 'cd7b0a067409cab6c20213829cfad5388cf7f669d1e2561dc406a44ef058082e:CCIP.FactoryV2:CCIPFactory',
+    templateIdWithPackageId: '#cd7b0a067409cab6c20213829cfad5388cf7f669d1e2561dc406a44ef058082e:CCIP.FactoryV2:CCIPFactory',
     keyDecoder: jtv.constant(undefined),
     keyEncode: function () { throw 'EncodeError'; },
     decoder: damlTypes.lazyMemo(function () {
