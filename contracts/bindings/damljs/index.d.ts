@@ -18,6 +18,7 @@ declare const packages: {
     readonly 'ccip-factory-v2-2.0.0': typeof import('./ccip-factory-v2-2.0.0');
     readonly 'ccip-factory-v2-2.1.0': typeof import('./ccip-factory-v2-2.1.0');
     readonly 'ccip-factory-v2-2.1.1': typeof import('./ccip-factory-v2-2.1.1');
+    readonly 'ccip-global-token-sender-receiver-v1-1.0.0': typeof import('./ccip-global-token-sender-receiver-v1-1.0.0');
     readonly 'ccip-lock-release-token-pool-v2-2.0.0': typeof import('./ccip-lock-release-token-pool-v2-2.0.0');
     readonly 'ccip-lock-release-token-pool-v2-2.1.0': typeof import('./ccip-lock-release-token-pool-v2-2.1.0');
     readonly 'ccip-lock-release-token-pool-v2-2.1.1': typeof import('./ccip-lock-release-token-pool-v2-2.1.1');
@@ -39,6 +40,7 @@ declare const packages: {
     readonly 'ccip-sender-v2-2.0.0': typeof import('./ccip-sender-v2-2.0.0');
     readonly 'ccip-sender-v2-2.1.0': typeof import('./ccip-sender-v2-2.1.0');
     readonly 'ccip-tickets-v2-2.0.0': typeof import('./ccip-tickets-v2-2.0.0');
+    readonly 'ccip-user-v1-1.0.0': typeof import('./ccip-user-v1-1.0.0');
     readonly 'chainlink-api-2.0.0': typeof import('./chainlink-api-2.0.0');
     readonly 'daml-prim-DA-Exception-ArithmeticError-1.0.0': typeof import('./daml-prim-DA-Exception-ArithmeticError-1.0.0');
     readonly 'daml-prim-DA-Exception-AssertionFailed-1.0.0': typeof import('./daml-prim-DA-Exception-AssertionFailed-1.0.0');
