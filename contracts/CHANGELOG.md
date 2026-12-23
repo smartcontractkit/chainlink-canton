@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.4.0](https://github.com/smartcontractkit/chainlink-canton/compare/contracts/v2.3.0...contracts/v2.4.0) (2026-12-23)
+
+
+### Features
+
+* **contracts:** Add JS/TypeScript bindings ([#1265](https://github.com/smartcontractkit/chainlink-canton/issues/1265)) ([d6b739e](https://github.com/smartcontractkit/chainlink-canton/commit/d6b739e938382ecd0939d4b43bb810966f14047f))
+* **contracts:** Add option to retract packages ([#1311](https://github.com/smartcontractkit/chainlink-canton/issues/1311)) ([390a91d](https://github.com/smartcontractkit/chainlink-canton/commit/390a91dc81fc96d7d46f1c8a0445428c16f3b3a4))
+* **contracts:** Allow GlobalTokenSenderReceiver to be owned by third-party ([#1344](https://github.com/smartcontractkit/chainlink-canton/issues/1344)) ([393bb19](https://github.com/smartcontractkit/chainlink-canton/commit/393bb196d37d0ec5639243c24ca75366fa07ccb7))
+* **contracts:** Clarify ICCIPReceiver & ICCIPSender caller behavior ([#1342](https://github.com/smartcontractkit/chainlink-canton/issues/1342)) ([4217311](https://github.com/smartcontractkit/chainlink-canton/commit/4217311ba0f89cb60a1b1064f45a55b9af996b85))
+* MCMS Treasury helper contract for fees ([#786](https://github.com/smartcontractkit/chainlink-canton/issues/786)) ([c92ccc4](https://github.com/smartcontractkit/chainlink-canton/commit/c92ccc4c443f4515fcd9941d4d8e50f0bdb7896a))
+
+
+### Bug Fixes
+
+* **contracts:** Harden artifact drift checks ([#1322](https://github.com/smartcontractkit/chainlink-canton/issues/1322)) ([bb048e5](https://github.com/smartcontractkit/chainlink-canton/commit/bb048e5f9b5fb1afe416ba186f1a5a703061c718))
+* **contracts:** Keep the lock-release pool's change labelled on release ([#1266](https://github.com/smartcontractkit/chainlink-canton/issues/1266)) ([6ccedfd](https://github.com/smartcontractkit/chainlink-canton/commit/6ccedfd213a3b3dd1aca85a74c8d17f62d23c582))
+* **contracts:** Release registry burn-mint and lock-release pools v2.0.1 ([#1441](https://github.com/smartcontractkit/chainlink-canton/issues/1441)) ([2363e14](https://github.com/smartcontractkit/chainlink-canton/commit/2363e14cab9cb5f5f8613d726edc0bc97716389b))
+* **mcms:** Don't clear pending timelock operations on SetRoot ([#1088](https://github.com/smartcontractkit/chainlink-canton/issues/1088)) ([59968bf](https://github.com/smartcontractkit/chainlink-canton/commit/59968bf33213c423f1da05c895f2006e1b3424af))
+
 ## [2.3.0](https://github.com/smartcontractkit/chainlink-canton/compare/contracts/v2.2.0...contracts/v2.3.0) (2026-11-18)
 
 
