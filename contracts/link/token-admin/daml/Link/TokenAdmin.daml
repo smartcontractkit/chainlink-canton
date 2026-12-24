@@ -7,6 +7,8 @@
 -- | ccipOwner never submits Execute*. Its authority comes from the signed
 -- | authorization. The submitter controls Execute*; mint and burn also need
 -- | the recipient or holder, because the registry factory asks for them.
+-- | Settling an allocation needs ccipOwner directly, outside MCMS; the
+-- | allocation recovery can only withdraw it.
 -- |
 -- | Execute* reads the live admin, so pausing it also blocks approved
 -- | authorizations.
@@ -630,6 +632,59 @@ template LinkTransferRecovery
             pure (Map.delete instAddr contractIds)
           _ -> abort $ "E_UNKNOWN_FUNCTION: " <> functionName
 
+-- | Withdraw path for an unsettled allocation. The allocation's Withdraw is
+-- | sender-controlled and the sender is ccipOwner, which only acts through
+-- | MCMS. Reuses the allocation authorization's id.
+template LinkAllocationRecovery
+  with
+    ccipOwner : Party
+    instanceId : Text                      -- MCMS target id; the allocation authorization's id
+    instrumentId : HoldingV1.InstrumentId
+    allocationCid : ContractId AllocationV1.Allocation
+  where
+    signatory ccipOwner
+
+    ensure InstanceAddress.assertValidInstanceId instanceId
+      && instrumentId.admin == ccipOwner
+
+    -- | Available at any time: settlement needs ccipOwner too, so waiting for
+    -- | settleBefore protects nothing and only keeps the LINK locked.
+    choice WithdrawAllocation : AllocationV1.Allocation_WithdrawResult
+      controller ccipOwner
+      do
+        exercise allocationCid AllocationV1.Allocation_Withdraw with
+          extraArgs = MetadataV1.ExtraArgs with
+            context = MetadataV1.emptyChoiceContext
+            meta = MetadataV1.emptyMetadata
+
+    -- | Cleanup once the allocation is archived. The ledger cannot prove from
+    -- | here that it is gone, so this stays a governance judgment.
+    choice DiscardAllocationRecovery : ()
+      controller ccipOwner
+      do pure ()
+
+    interface instance MCMSReceiver for LinkAllocationRecovery where
+      view = MCMSReceiverView with
+        mcmsController = ccipOwner
+        instanceId
+
+      mcmsEntrypoint functionName operationData contractIds = do
+        let instAddr = InstanceAddress.makeText instanceId ccipOwner
+        selfCid <- case Map.lookup instAddr contractIds of
+          None -> abort $ "E_SELF_CID_NOT_IN_MAP: " <> instAddr
+          Some cid -> pure (coerceContractId cid : ContractId LinkAllocationRecovery)
+
+        case functionName of
+          "Withdraw" -> do
+            assertMsg "E_TRAILING_BYTES: Withdraw" (byteCount operationData == 0)
+            _ <- exercise selfCid WithdrawAllocation
+            pure (Map.delete instAddr contractIds)
+          "Discard" -> do
+            assertMsg "E_TRAILING_BYTES: Discard" (byteCount operationData == 0)
+            exercise selfCid DiscardAllocationRecovery
+            pure (Map.delete instAddr contractIds)
+          _ -> abort $ "E_UNKNOWN_FUNCTION: " <> functionName
+
 -- | Authorizes allocating `amount` of ccipOwner-held LINK to `receiver` for
 -- | settlement leg `transferLegId`. Governance fixes the economics; the
 -- | submitter supplies the settlement plumbing. The sender is always ccipOwner.
@@ -690,7 +745,7 @@ template LinkAllocationAuthorization
         assertMsg "LinkAllocationAuthorization.Execute: factory admin mismatch"
           (factoryView.admin == instrumentId.admin)
 
-        exercise allocationFactoryCid AllocationInstructionV1.AllocationFactory_Allocate with
+        result <- exercise allocationFactoryCid AllocationInstructionV1.AllocationFactory_Allocate with
           expectedAdmin = instrumentId.admin
           allocation = AllocationV1.AllocationSpecification with
             settlement = AllocationV1.SettlementInfo with
@@ -714,6 +769,19 @@ template LinkAllocationAuthorization
           extraArgs = MetadataV1.ExtraArgs with
             context = registryContext
             meta = meta
+        -- A completed allocation locks ccipOwner-held LINK until it settles, and
+        -- its Withdraw choice is sender-controlled, so only MCMS can ever reach
+        -- it. The recovery created here is that withdraw path.
+        case result.output of
+          AllocationInstructionV1.AllocationInstructionResult_Completed allocationCid -> do
+            _ <- create LinkAllocationRecovery with
+              ccipOwner
+              instanceId
+              instrumentId
+              allocationCid
+            pure ()
+          _ -> pure ()
+        pure result
 
     -- | Governance cancel, reached through MCMS.
     choice WithdrawAllocationAuthorization : ()
