@@ -6,7 +6,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/icza/gox v0.2.14
 	github.com/stretchr/testify v1.12.1
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/grpc v1.86.0
 )
