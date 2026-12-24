@@ -1,6 +1,6 @@
 module github.com/smartcontractkit/chainlink-canton/verifier
 
-go 1.27.3
+go 1.27.5
 
 // Local module: keep verifier builds/tests on the contracts sources of the
 // working tree so devenv e2e runs pick up PR-local binding changes. Without
@@ -17,7 +17,7 @@ require (
 	github.com/smartcontractkit/chainlink-canton/authentication v1.2.0
 	github.com/smartcontractkit/chainlink-canton/contracts/v2 v2.1.1
 	github.com/smartcontractkit/chainlink-ccv v0.24.2
-	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef
+	github.com/smartcontractkit/chainlink-common v0.12.2
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d
 	github.com/smartcontractkit/go-daml v0.0.0-20260702101944-3a593d4e8e19
 	github.com/stretchr/testify v1.12.1
