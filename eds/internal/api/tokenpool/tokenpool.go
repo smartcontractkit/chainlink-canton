@@ -36,8 +36,10 @@ import (
 )
 
 type ContractConfig struct {
-	Type              config.TokenPoolType
-	Owner             types.PARTY
+	Type  config.TokenPoolType
+	Owner types.PARTY
+	// maxHoldings caps the number of holdings returned per response; <= 0 means unlimited.
+	maxHoldings       int
 	disclosureFactory factory.DisclosureFactory
 	preapproval       preapprovalFactory
 }
@@ -72,8 +74,9 @@ func NewServer(
 	}
 	for _, tokenPool := range cfg.TokenPools {
 		contractConfig := ContractConfig{
-			Type:  tokenPool.Type,
-			Owner: types.PARTY(tokenPool.PoolOwner),
+			Type:        tokenPool.Type,
+			Owner:       types.PARTY(tokenPool.PoolOwner),
+			maxHoldings: tokenPool.MaxHoldings,
 		}
 		s.activeContractStore.RegisterTemplates(store.RegisteredTemplate{
 			TemplateID: contracts.TemplateIDFromBinding(ratelimiter.RateLimiter{}),
@@ -232,6 +235,7 @@ func (s *Server) lockReleaseTokenPoolSend(
 		s.logger.Warn().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("no holdings found for lock release token pool during send")
 	}
 	holdings = s.filterLockedHoldings(holdings)
+	holdings = s.selectSmallestHoldings(holdings, cfg.maxHoldings)
 	tokenPoolHoldings := make([]splice_api_token_metadata_v1.AnyValue, len(holdings))
 	disclosedHoldings := make([]oapiCommon.DisclosedContract, len(holdings))
 	for i, holding := range holdings {
@@ -550,16 +554,32 @@ func (s *Server) lockReleaseTokenPoolExecute(
 		}
 	}
 
+	// The on-chain release consumes pool holdings worth the message amount, scaled by the pool's
+	// assumed remote decimals (see LockReleaseTokenPoolV2.Decimals) and expressed at CIP-56's
+	// fixed 10 decimals. Select a bounded, amount-covering subset instead of passing every
+	// holding, so the number of transfer inputs cannot be inflated by dust.
+	sourceDecimals, sourceDecimalsValid := messageSourceDecimals(message.TokenTransfer.ExtraData, int64(lockReleaseTokenPool.Decimals))
+	if !sourceDecimalsValid {
+		s.logger.Warn().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Msg("invalid source pool decimals in message extra data; falling back to pool decimals for holdings selection")
+	}
+	targetAmount := transferTargetAmount(message.TokenTransfer.Amount, int64(lockReleaseTokenPool.Decimals), sourceDecimals)
+
 	var (
 		inputHoldingCids  []types.CONTRACT_ID
 		tokenPoolHoldings []splice_api_token_metadata_v1.AnyValue
 		disclosedHoldings []oapiCommon.DisclosedContract
 	)
 	if ok {
-		inputHoldingCids = make([]types.CONTRACT_ID, len(holdings))
-		tokenPoolHoldings = make([]splice_api_token_metadata_v1.AnyValue, len(holdings))
-		disclosedHoldings = make([]oapiCommon.DisclosedContract, len(holdings))
-		for i, holding := range holdings {
+		selected, err := s.selectHoldingsForAmount(holdings, targetAmount, cfg.maxHoldings)
+		if err != nil {
+			s.logger.Error().Str("owner", string(cfg.Owner)).Any("instrumentId", lockReleaseTokenPool.InstrumentId).Str("receiver", string(receiver)).Err(err).Msg("critical: failed to select pool holdings for release; the pool cannot fulfill this transfer until its liquidity is consolidated or increased")
+			c.AbortWithStatusJSON(http.StatusInternalServerError, oapiCommon.ErrorResponse{Error: "internal server error"})
+			return
+		}
+		inputHoldingCids = make([]types.CONTRACT_ID, len(selected))
+		tokenPoolHoldings = make([]splice_api_token_metadata_v1.AnyValue, len(selected))
+		disclosedHoldings = make([]oapiCommon.DisclosedContract, len(selected))
+		for i, holding := range selected {
 			inputHoldingCids[i] = types.CONTRACT_ID(holding.GetCreatedEvent().GetContractId())
 			tokenPoolHoldings[i] = splice_api_token_metadata_v1.AnyValue{AVContractId: new(types.CONTRACT_ID(holding.GetCreatedEvent().GetContractId()))}
 			disclosedHoldings[i] = converters.ActiveContractToDisclosedContract(holding)
@@ -823,8 +843,9 @@ func (s *Server) RegisterDiscoveredPool(ctx context.Context, poolConfig config.T
 	defer s.mux.Unlock()
 
 	contractConfig := ContractConfig{
-		Type:  poolConfig.Type,
-		Owner: types.PARTY(poolConfig.PoolOwner),
+		Type:        poolConfig.Type,
+		Owner:       types.PARTY(poolConfig.PoolOwner),
+		maxHoldings: poolConfig.MaxHoldings,
 	}
 
 	// Discovered pools: registry_api.token_standard_url is the shared bare host;
