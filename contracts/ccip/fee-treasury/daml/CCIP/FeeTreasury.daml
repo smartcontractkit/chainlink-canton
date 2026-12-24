@@ -2,7 +2,7 @@
 --   1. feeOwner -> MCMSFeeTreasury.AuthorizeFeeWithdrawal
 --      Creates a FeeWithdrawalAuthorization capturing the approved policy (recipient,
 --      instrument, amount cap, expiry).
---   2. anyone -> FeeWithdrawalAuthorization.ExecuteFeeWithdrawal
+--   2. feeOwner or recipient -> FeeWithdrawalAuthorization.ExecuteFeeWithdrawal
 --      Supplies live ContractIds (holdings, TransferFactory) + ExtraArgs (disclosed
 --      mining-round context). Not subject to MCMS validateTargetCidsSize cap.
 module CCIP.FeeTreasury where
@@ -93,8 +93,8 @@ template MCMSFeeTreasury
 
 
 -- | MCMS-approved authorization to withdraw up to maxAmount of fees from feeOwner.
--- Anyone can submit ExecuteFeeWithdrawal — security comes from the locked policy
--- (recipient, instrument, amount cap, expiry), not from restricting who calls it.
+-- feeOwner or the recipient submits ExecuteFeeWithdrawal, so a third party cannot
+-- consume the cap with pending transfers just before expiry.
 -- A partial withdrawal recreates the contract with the unused cap, so a small amount
 -- cannot burn the approval and total spend stays within the approved maxAmount.
 -- instanceId makes this authorization independently addressable by MCMS for cancellation,
@@ -127,6 +127,8 @@ template FeeWithdrawalAuthorization
             controller submitter
             do
                 now <- getTime
+                assertMsg "feetreasury: submitter must be feeOwner or recipient"
+                    (submitter == feeOwner || submitter == recipient)
                 assertMsg "feetreasury: requestedAt is in the future" (requestedAt <= now)
                 assertMsg "feetreasury: withdrawal authorization expired" (now < expiresAt)
                 assertMsg "feetreasury: amount exceeds authorized cap" (amount <= maxAmount)
