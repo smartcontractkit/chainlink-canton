@@ -1,6 +1,6 @@
 module github.com/smartcontractkit/chainlink-canton/registry-kit
 
-go 1.27.3
+go 1.27.5
 
 replace github.com/smartcontractkit/chainlink-canton => ../
 
@@ -210,7 +210,7 @@ require (
 	github.com/smartcontractkit/chainlink-canton/authentication v1.2.0 // indirect
 	github.com/smartcontractkit/chainlink-ccip/chains/solana v0.0.0-20260129103204-4c8453dd8139 // indirect
 	github.com/smartcontractkit/chainlink-ccip/chains/solana/gobindings v0.0.0-20261028235024-46426ab19422 // indirect
-	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef // indirect
+	github.com/smartcontractkit/chainlink-common v0.12.2 // indirect
 	github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261119075727-f272852ab605 // indirect
 	github.com/smartcontractkit/chainlink-protos/cre/go v0.0.0-20261118180951-353e61fe935a // indirect
 	github.com/smartcontractkit/chainlink-protos/job-distributor v0.20.0 // indirect

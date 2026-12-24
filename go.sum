@@ -910,8 +910,8 @@ github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-3
 github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261125210421-303b6d18e114/go.mod h1:j+Vuv3NNdXgsr+KCaRD1jHXNIuCwYSOCu4h5VaM5ri8=
 github.com/smartcontractkit/chainlink-ccv/deployment v0.2.0 h1:8JCzZhT1lkAhPUj8Un7G3SzjnkA4vZ28qmbtSRqG8ZE=
 github.com/smartcontractkit/chainlink-ccv/deployment v0.2.0/go.mod h1:P9p/hoLsn7PajkFPF0m1A7YvjgkQe9N6y1F74GAVKVQ=
-github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef h1:PPLWMqhYAl2o1IwfI/3oV5Xz2OJpSJne2iYbqlgwkdI=
-github.com/smartcontractkit/chainlink-common v0.11.2-0.20261214184815-498983e691ef/go.mod h1:Gv+qglZ5Kxtf4pvpYIx/FBbntZDuvxVH0a6zFNuG+e8=
+github.com/smartcontractkit/chainlink-common v0.12.2 h1:GD5oEafVfcC6Ik98PMGt95ixuyzGhIGYHKrgxZvYd9E=
+github.com/smartcontractkit/chainlink-common v0.12.2/go.mod h1:03V+MQ868Dox23p3631ibX6weL1QiJCgKpruRU8QVrU=
 github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d h1:M9xuiIvdiHtim4nlxCVajyC/Mk63tAg9ESWb/biAhNA=
 github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d/go.mod h1:rI2njmTlyTvh+xhmORmK6qX3+V1ycDAqGJLu8LS8WpU=
 github.com/smartcontractkit/chainlink-common/pkg/chipingress v0.0.11-0.20261119075727-f272852ab605 h1:8NbHKcKLqMf6EgVJz8Tejf/qbLFtlIopnEdKnrR2U2s=
